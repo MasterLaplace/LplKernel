@@ -133,6 +133,16 @@ extern uint32_t application_processor_startup_count_control_register_records(voi
 extern uint32_t application_processor_startup_count_control_register_mismatches(void);
 
 /**
+ * @brief Count the records whose page attribute table differs from the calling CPU's.
+ *
+ * @details Each AP records its table once it has programmed it. Two processors that disagree on the type of an
+ *          entry would give one page two memory types.
+ *
+ * @return How many APs differ; 0 when none recorded, or without the table.
+ */
+extern uint32_t application_processor_startup_count_page_attribute_table_mismatches(void);
+
+/**
  * @brief Get this AP's APIC ID.
  * @return Physical APIC ID, an x2APIC ID in x2APIC mode; 0 if not initialized.
  */
