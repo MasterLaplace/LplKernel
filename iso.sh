@@ -49,6 +49,9 @@ mkdir -p iso/boot/grub
 
 
 cp sysroot/boot/lpl.kernel iso/boot/lpl.kernel
+# GRUB loads the debug sections of a kernel nowhere, and they are most of its file: the image
+# carries a copy without them. kernel/lpl.kernel keeps them, for GDB.
+"${HOST}-strip" --strip-debug iso/boot/lpl.kernel
 
 # LPL_BOOT_OPTIONS goes on the kernel's boot line, for instance
 # LPL_BOOT_OPTIONS='lpl.test.require=cartridge.*' for a debug image that must run the cartridge's tests.
