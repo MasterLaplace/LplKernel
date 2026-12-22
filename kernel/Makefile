@@ -98,7 +98,8 @@ endif
 endif
 
 # What the image says about itself at boot: the profile and the mode it was built for, and
-# the commit, stamped into identity.o alone. The stamp file changes only when they do, and
+# the commit, stamped into identity.o alone. A build with tests also gets LPL_DEBUG there,
+# so the debug line of kernel/config.h says what the version line says. The stamp file changes only when they do, and
 # identity.o depends on it: make cannot see a -D change.
 ifeq ($(SATELLITE_MODE),1)
 KERNEL_PROFILE:=satellite
@@ -109,14 +110,16 @@ KERNEL_PROFILE:=server
 endif
 ifeq ($(SMOKE_TESTS),1)
 KERNEL_BUILD:=$(KERNEL_PROFILE).debug
+KERNEL_DEBUG_CPPFLAGS:=-DLPL_DEBUG
 else
 KERNEL_BUILD:=$(KERNEL_PROFILE).release
+KERNEL_DEBUG_CPPFLAGS:=
 endif
 KERNEL_COMMIT:=$(shell git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet HEAD -- 2>/dev/null || echo -dirty)
 IDENTITY_STAMP:=kernel/core/identity.stamp
 $(shell echo '$(KERNEL_BUILD) $(KERNEL_COMMIT)' | cmp -s - $(IDENTITY_STAMP) || echo '$(KERNEL_BUILD) $(KERNEL_COMMIT)' > $(IDENTITY_STAMP))
 kernel/core/identity.o: $(IDENTITY_STAMP)
-kernel/core/identity.o: private CPPFLAGS+=-DKERNEL_BUILD='"$(KERNEL_BUILD)"' -DKERNEL_COMMIT='"$(KERNEL_COMMIT)"'
+kernel/core/identity.o: private CPPFLAGS+=-DKERNEL_BUILD='"$(KERNEL_BUILD)"' -DKERNEL_COMMIT='"$(KERNEL_COMMIT)"' $(KERNEL_DEBUG_CPPFLAGS)
 
 # Interactive console (commands read from the keyboard or COM1). A development
 # surface, and the one thing an immutable API-only node is defined by not having:
