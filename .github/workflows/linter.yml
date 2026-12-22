@@ -21,35 +21,38 @@ jobs:
   lint_code:
     name: Lint with clang-format (auto-apply)
     runs-on: ubuntu-latest
+    env:
+      CLANG_FORMAT_VERSION: 18.1.3
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - name: Restore apt .deb cache
-        id: cache-clang-restore
+      # One version, the one contributors run (`uvx clang-format==18.1.3`): each major formats
+      # the same style file its own way, and the runner's package moves with its image.
+      - name: Restore the clang-format wheel
+        id: wheel
         uses: actions/cache/restore@v4.3.0
         with:
-          path: .apt-cache
-          key: ${{ runner.os }}-clang-format-v1
+          path: .clang-format-wheel
+          key: ${{ runner.os }}-clang-format-${{ env.CLANG_FORMAT_VERSION }}
 
-      - name: Install clang-format (from cache if available)
+      - name: Install clang-format (from the cache, without the network, when it holds the wheel)
         run: |
-          if [ "${{ steps.cache-clang-restore.outputs.cache-hit }}" != 'true' ]; then
-            mkdir -p .apt-cache
-            sudo apt-get update
-            sudo apt-get -o Dir::Cache::archives="$(pwd)/.apt-cache" install --download-only -y clang-format || true
-            sudo chown -R "$(id -u):$(id -g)" .apt-cache || true
+          if [ "${{ steps.wheel.outputs.cache-hit }}" != 'true' ]; then
+            python3 -m pip download --dest .clang-format-wheel "clang-format==$CLANG_FORMAT_VERSION"
           fi
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install --no-index --find-links .clang-format-wheel \
+            "clang-format==$CLANG_FORMAT_VERSION"
+          echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
-          if ls .apt-cache/*.deb 1> /dev/null 2>&1; then
-            echo "Installing clang-format from cached .deb"
-            sudo dpkg -i .apt-cache/*.deb || sudo apt-get install -f -y
-          else
-            echo "No cached debs found — installing via apt-get"
-            sudo apt-get update
-            sudo apt-get install -y clang-format
-          fi
+      - name: Save the clang-format wheel
+        if: steps.wheel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4.3.0
+        with:
+          path: .clang-format-wheel
+          key: ${{ runner.os }}-clang-format-${{ env.CLANG_FORMAT_VERSION }}
 
       - name: Format tracked C/C++ files (ensure newline at EOF + clang-format)
         id: files
@@ -108,10 +111,3 @@ jobs:
                                   message: {headline: "style: apply clang-format"},
                                   fileChanges: {additions: $additions[0]}}}}' > "$RUNNER_TEMP/commit.json"
           gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.oid'
-
-      - name: Save apt .deb cache
-        if: always()
-        uses: actions/cache/save@v4.3.0
-        with:
-          path: .apt-cache
-          key: ${{ runner.os }}-clang-format-v1
