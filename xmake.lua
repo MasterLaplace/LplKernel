@@ -208,11 +208,12 @@ end -- if LPLPLUGIN_AVAILABLE
 
 -- What the image says about itself at boot: the profile and the mode, and the commits of
 -- this repository and of LplPlugin, stamped into one file of each target (identity.c,
--- identity.cpp), so a new commit recompiles those two files and nothing else. The Makefile
--- path stamps the same values.
+-- identity.cpp), so a new commit recompiles those two files and nothing else. A kernel with
+-- tests also gets LPL_DEBUG in identity.c, so both lines of its banner say debug. The
+-- Makefile path stamps the same values.
 local kKernelRoot = os.scriptdir()
 local kKernelBuild = (has_config("graphics") and "client" or "server") .. "." ..
-                     (is_mode("release") and "release" or "debug")
+                     (ENABLE_SMOKE and "debug" or "release")
 
 rule("laplace.identity")
     on_load(function (target)
@@ -236,6 +237,9 @@ rule("laplace.identity")
             ["libknowledge"] = {"libknowledge/src/identity.cpp", {'LPLKNOWLEDGE_COMMIT="' .. commit(LPLKNOWLEDGE_ROOT) .. '"'}},
         }
         local stamp = stamps[target:name()]
+        if target:name() == "lpl-kernel" and ENABLE_SMOKE then
+            table.insert(stamp[2], "LPL_DEBUG")
+        end
         target:fileconfig_add(stamp[1], {defines = stamp[2]})
     end)
 rule_end()

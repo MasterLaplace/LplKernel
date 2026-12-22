@@ -104,6 +104,8 @@ jobs:
 
       # --- Build both kernel ISOs ---
       - name: Build ISOs (client + server)
+        env:
+          SMOKE_TESTS: "0"
         run: |
           set -e
           ./pipeline_profiles.sh
