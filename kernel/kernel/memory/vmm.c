@@ -1,5 +1,6 @@
 #include <kernel/config.h>
 #include <kernel/cpu/mtrr.h>
+#include <kernel/cpu/page_attribute_table.h>
 #include <kernel/cpu/paging.h>
 #include <kernel/cpu/pmm.h>
 #include <kernel/memory/vmm.h>
@@ -191,6 +192,7 @@ uint32_t kernel_vmm_first_free_run(const uint8_t *bitmap, uint32_t page_count, u
 bool kernel_vmm_initialize(void)
 {
     memory_type_range_registers_initialize();
+    page_attribute_table_initialize_on_this_processor();
     memset(vmm_bitmap, 0, sizeof(vmm_bitmap));
     vmm_last_search_index = 0u;
 

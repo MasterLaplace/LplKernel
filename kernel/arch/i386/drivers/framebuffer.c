@@ -1,4 +1,5 @@
 #include <kernel/boot/multiboot_info.h>
+#include <kernel/cpu/page_attribute_table.h>
 #include <kernel/cpu/paging.h>
 #include <kernel/drivers/framebuffer.h>
 #include <kernel/lib/asmutils.h>
@@ -34,6 +35,9 @@ extern PageDirectory_t *current_page_directory;
  * Since we don't have a page frame allocator yet, we use a static page table
  * allocated in .bss that we manually insert into the page directory.
  *
+ * The pages combine writes (page_attribute_table.h): a frame is written whole and never read back, and written
+ * through, each store goes to the device on its own. A processor without the page attribute table writes through.
+ *
  * @note The virtual range is registered with the VMM, so pinned memory and the other
  *       VMM-aware allocators cannot hand out the same pages.
  *
@@ -58,6 +62,8 @@ static uint32_t *map_framebuffer(uint32_t phys_addr, uint32_t size)
         framebuffer_page_table.entries[i] = (PageTableEntry_t){0};
     }
 
+    const bool combines_writes = page_attribute_table_is_available();
+
     for (uint32_t i = 0; i < num_pages && i < 1024; i++)
     {
         uint32_t page_phys = phys_addr + (i * 0x1000);
@@ -65,8 +71,9 @@ static uint32_t *map_framebuffer(uint32_t phys_addr, uint32_t size)
         framebuffer_page_table.entries[i].present = 1;
         framebuffer_page_table.entries[i].read_write = 1;
         framebuffer_page_table.entries[i].user_supervisor = 0;
-        framebuffer_page_table.entries[i].write_through = 1;
+        framebuffer_page_table.entries[i].write_through = !combines_writes;
         framebuffer_page_table.entries[i].cache_disable = 0;
+        framebuffer_page_table.entries[i].page_attribute_table = combines_writes;
         framebuffer_page_table.entries[i].page_frame_base = page_phys >> 12;
     }
 
