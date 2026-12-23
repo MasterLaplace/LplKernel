@@ -10,9 +10,9 @@ This is the kernel of the Laplace project.
 
 ## Try it on a PC
 
-From 0.2.0 on, each [release](https://github.com/MasterLaplace/LplKernel/releases/latest) carries two images that
-start a PC from a USB stick, **at your own risk**: `lpl-client` draws a world to walk in, `lpl-server` runs
-the engine without a screen.
+The [latest release](https://github.com/MasterLaplace/LplKernel/releases/latest) carries two images that start a
+PC from a USB stick, **at your own risk**: `lpl-client` draws a world to walk in, `lpl-server` runs the engine
+without a screen.
 
 1. Write the image to a stick, **which erases it**: with [Rufus](https://rufus.ie) in "DD Image mode", or
    `sudo dd if=<image> of=/dev/<stick> bs=4M conv=fsync`, where `lsblk` names the stick.
