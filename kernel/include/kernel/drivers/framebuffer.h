@@ -28,6 +28,8 @@
 #ifndef KERNEL_DRIVERS_FRAMEBUFFER_H
 #define KERNEL_DRIVERS_FRAMEBUFFER_H
 
+#include <kernel/drivers/serial.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -81,11 +83,21 @@ typedef struct {
  *
  * This function sets up the framebuffer driver using information
  * provided by the Multiboot info structure. It also maps the
- * framebuffer memory into the kernel's virtual address space.
+ * framebuffer memory into the kernel's virtual address space, whole
+ * and combining writes (kernel_vmm_map_write_combining_window), or
+ * refuses it.
  *
- * @return true on success, false on failure
+ * @return true on success, false when the bootloader hands no 32-bit direct colour framebuffer, or one that cannot be
+ *         mapped whole
  */
 bool framebuffer_init(void);
+
+/**
+ * @brief Writes what framebuffer_init found: a framebuffer, one it refused, with its address and its size, or none
+ *
+ * @param serial The port the line is written to
+ */
+void framebuffer_report(Serial_t *serial);
 
 /**
  * @brief Check if framebuffer is available

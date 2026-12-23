@@ -56,6 +56,15 @@ cp sysroot/boot/lpl.kernel iso/boot/lpl.kernel
 # LPL_BOOT_OPTIONS goes on the kernel's boot line, for instance
 # LPL_BOOT_OPTIONS='lpl.test.require=cartridge.*' for a debug image that must run the cartridge's tests.
 
+# LPL_SCREEN_MODE asks GRUB for another screen than the 1024x768 of the kernel's Multiboot header, for instance
+# LPL_SCREEN_MODE=1920x1080x32. The `multiboot` command puts the header's mode in gfxpayload, so the line that
+# replaces it comes after that command. 1024x768x32 stays the second choice: `auto` alone can hand a 24-bit screen,
+# which the driver does not draw on.
+SCREEN_MODE_ENTRY=""
+if [ -n "${LPL_SCREEN_MODE:-}" ]; then
+    SCREEN_MODE_ENTRY="    set gfxpayload=${LPL_SCREEN_MODE},1024x768x32,auto"
+fi
+
 # The cartridge. GRUB loads it as a multiboot module, so the kernel receives a
 # game as bytes without needing a filesystem — a console loads a cartridge, it
 # does not mount a disk. Baked from the authored .lplscene when the host tool is
@@ -166,6 +175,7 @@ menuentry "lpl" {
     # Force graphics payload to kernel
     set gfxpayload=keep
     multiboot /boot/lpl.kernel ${LPL_BOOT_OPTIONS:-}
+${SCREEN_MODE_ENTRY}
 ${CARTRIDGE_ENTRY}
     boot
 }

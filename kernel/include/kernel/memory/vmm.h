@@ -159,13 +159,31 @@ uint32_t kernel_vmm_map_device_window(uint32_t physical_base, uint32_t size);
 bool kernel_vmm_declare_uncached_range(uint64_t physical_base, uint64_t size);
 
 /**
- * @brief Unmaps a window kernel_vmm_map_device_window gave, and frees none of its frames.
+ * @brief Maps a device's memory written in long runs and seldom read, such as a framebuffer, into a free run of kernel
+ *        virtual pages, writable, whose stores are combined.
+ *
+ * @details The window is mapped whole or refused, so that no address of it faults. Its pages combine writes, whatever
+ *          memory type a device window would give their frames, or write through on a processor without a page
+ *          attribute table (page_attribute_table.h); a page the kernel's map of physical memory holds keeps that map's
+ *          type, as in every window. kernel_vmm_unmap_device_window gives it back.
+ *
+ * @param physical_base Physical address of the window, on the 64 bits a bootloader or a base address register gives.
+ * @param size          Window length in bytes.
+ * @return The virtual address of @p physical_base, its offset within its page kept, or 0 when the window's last byte
+ *         would lie past 4 GiB, the window reaches usable RAM past the first MiB, no run of free pages holds it, or a
+ *         page table cannot be had.
+ */
+uint32_t kernel_vmm_map_write_combining_window(uint64_t physical_base, uint64_t size);
+
+/**
+ * @brief Unmaps a window kernel_vmm_map_device_window or kernel_vmm_map_write_combining_window gave, and frees none
+ *        of its frames.
  *
  * @details The frames are the device's registers, not memory the physical memory manager handed
  *          out: kernel_vmm_free_pages would give them to it, and the next allocation would land on
  *          the device.
  *
- * @param window The address kernel_vmm_map_device_window returned.
+ * @param window The address the mapping returned.
  * @param size   The size it was given.
  */
 void kernel_vmm_unmap_device_window(uint32_t window, uint32_t size);
