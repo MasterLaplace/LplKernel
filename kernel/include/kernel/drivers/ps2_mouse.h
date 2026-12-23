@@ -70,6 +70,13 @@ uint8_t personal_system_2_mouse_initialize(void);
 uint8_t personal_system_2_mouse_is_present(void);
 
 /**
+ * @brief Queues a byte, or counts it as dropped when the ring is full. Called by the PS/2 controller only.
+ *
+ * @param byte The byte the mouse sent.
+ */
+void personal_system_2_mouse_receive_byte(uint8_t byte);
+
+/**
  * @brief Pops one assembled movement report.
  *
  * @details A byte whose always-set header bit is clear means the stream lost a byte: it is

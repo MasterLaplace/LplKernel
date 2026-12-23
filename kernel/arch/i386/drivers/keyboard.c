@@ -4,11 +4,9 @@
 #include <kernel/cpu/irq.h>
 #include <kernel/cpu/isr.h>
 #include <kernel/cpu/pic.h>
+#include <kernel/drivers/ps2_controller.h>
 #include <kernel/drivers/ps2_keyboard.h>
-#include <kernel/lib/asmutils.h>
 #include <kernel/memory/spsc_ring.h>
-
-#define KEYBOARD_DATA_PORT 0x60u
 
 #define IRQ_KEYBOARD_LINE   1u
 #define IRQ_KEYBOARD_VECTOR (PIC_VECTOR_OFFSET_MASTER + IRQ_KEYBOARD_LINE)
@@ -26,7 +24,7 @@ static uint32_t keyboard_printable_count = 0u;
 static char keyboard_last_printable_char = 0;
 
 /**
- * Raw scan codes from the IRQ1 handler (producer) to the decoder (consumer), on the SPSC ring
+ * Raw scan codes from the controller's interrupts (producer) to the decoder (consumer), on the SPSC ring
  * primitive. Decoding, which carries the modifier state, happens on the consumer side only,
  * keeping the handler short and bounded and the modifier state race-free.
  */
@@ -44,13 +42,9 @@ static char keyboard_character_queue[KEYBOARD_SCANCODE_RING_CAPACITY];
 static uint32_t keyboard_character_queue_head = 0u;
 static uint32_t keyboard_character_queue_tail = 0u;
 
-static void keyboard_interrupt_handler(const InterruptFrame_t *frame)
+void keyboard_receive_scan_code(uint8_t scan_code)
 {
-    const uint8_t scan_code = asmutils_input_byte(KEYBOARD_DATA_PORT);
     uint32_t slot = 0u;
-
-    (void) frame;
-    ++keyboard_irq_count;
 
     if (kernel_spsc_ring_reserve(&keyboard_scancode_ring, 1u, &slot) == 0u)
         kernel_spsc_ring_count_rejected(&keyboard_scancode_ring, 1u);
@@ -59,6 +53,14 @@ static void keyboard_interrupt_handler(const InterruptFrame_t *frame)
         keyboard_scancode_slots[slot] = scan_code;
         kernel_spsc_ring_publish(&keyboard_scancode_ring, 1u);
     }
+}
+
+static void keyboard_interrupt_handler(const InterruptFrame_t *frame)
+{
+    (void) frame;
+    ++keyboard_irq_count;
+
+    personal_system_2_controller_receive_byte();
 
     if (interrupt_request_is_keyboard_owner_apic())
         advanced_pic_timer_backend_signal_end_of_interrupt();

@@ -4,18 +4,11 @@
 #include <kernel/cpu/irq.h>
 #include <kernel/cpu/isr.h>
 #include <kernel/cpu/pic.h>
+#include <kernel/drivers/ps2_controller.h>
 #include <kernel/lib/asmutils.h>
 #include <kernel/memory/spsc_ring.h>
 
 #include <stddef.h>
-
-#define PERSONAL_SYSTEM_2_DATA_PORT    0x60u
-#define PERSONAL_SYSTEM_2_STATUS_PORT  0x64u
-#define PERSONAL_SYSTEM_2_COMMAND_PORT 0x64u
-
-#define PERSONAL_SYSTEM_2_STATUS_OUTPUT_FULL 0x01u
-#define PERSONAL_SYSTEM_2_STATUS_INPUT_FULL  0x02u
-#define PERSONAL_SYSTEM_2_STATUS_FROM_AUX    0x20u
 
 #define PERSONAL_SYSTEM_2_COMMAND_ENABLE_AUXILIARY    0xA8u
 #define PERSONAL_SYSTEM_2_COMMAND_READ_CONFIGURATION  0x20u
@@ -57,7 +50,7 @@
 /** Slots of the byte ring, a power of two. */
 #define PERSONAL_SYSTEM_2_MOUSE_RING_CAPACITY 256u
 
-/** Bytes from the interrupt handler (producer) to personal_system_2_mouse_try_pop_packet (consumer). */
+/** Bytes from the controller's interrupts (producer) to personal_system_2_mouse_try_pop_packet (consumer). */
 static KernelSpscRing_t personal_system_2_mouse_ring =
     KERNEL_SPSC_RING_INITIALIZER(PERSONAL_SYSTEM_2_MOUSE_RING_CAPACITY);
 static uint8_t personal_system_2_mouse_ring_slots[PERSONAL_SYSTEM_2_MOUSE_RING_CAPACITY];
@@ -132,26 +125,7 @@ static uint8_t personal_system_2_mouse_send(uint8_t value)
     return response == PERSONAL_SYSTEM_2_MOUSE_ACKNOWLEDGE ? 1u : 0u;
 }
 
-/**
- * @brief Does the controller hold a byte, and did it come from the auxiliary device?
- *
- * @note Both devices share port 0x60. Reading it on an interrupt that did not carry
- *       auxiliary data would steal a keystroke from the keyboard's ring, which is a bug you
- *       feel as characters that go missing while the mouse is moving.
- *
- * @param status The controller's status register.
- * @return 1 when the data port holds a mouse byte.
- */
-static uint8_t personal_system_2_mouse_status_carries_auxiliary_byte(uint8_t status)
-{
-    return (status & PERSONAL_SYSTEM_2_STATUS_FROM_AUX) != 0u && (status & PERSONAL_SYSTEM_2_STATUS_OUTPUT_FULL) != 0u;
-}
-
-/**
- * @brief Pushes one byte into the ring, or counts it as dropped when the ring is full.
- * @param byte The byte read from the data port.
- */
-static void personal_system_2_mouse_ring_push(uint8_t byte)
+void personal_system_2_mouse_receive_byte(uint8_t byte)
 {
     uint32_t slot = 0u;
 
@@ -183,19 +157,12 @@ static void personal_system_2_mouse_acknowledge_interrupt(void)
         programmable_interrupt_controller_send_end_of_interrupt(IRQ_MOUSE_LINE);
 }
 
-/**
- * @brief Moves a mouse byte into the ring, from interrupt context.
- * @param frame Unused.
- */
 static void personal_system_2_mouse_interrupt_handler(const InterruptFrame_t *frame)
 {
-    const uint8_t status = asmutils_input_byte(PERSONAL_SYSTEM_2_STATUS_PORT);
-
     (void) frame;
     ++personal_system_2_mouse_irq_count;
 
-    if (personal_system_2_mouse_status_carries_auxiliary_byte(status))
-        personal_system_2_mouse_ring_push(asmutils_input_byte(PERSONAL_SYSTEM_2_DATA_PORT));
+    personal_system_2_controller_receive_byte();
 
     personal_system_2_mouse_acknowledge_interrupt();
 }

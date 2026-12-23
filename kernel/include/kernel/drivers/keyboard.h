@@ -28,11 +28,18 @@
 /**
  * @brief Install the IRQ1 keyboard handler.
  *
- * The handler is intentionally minimal: it reads the raw scan code, pushes it
- * onto a lock-free SPSC ring and sends EOI. Decoding happens later on the
+ * The handler is intentionally minimal: it takes the controller's byte, which
+ * goes onto a lock-free SPSC ring, and sends EOI. Decoding happens later on the
  * consumer side (see keyboard_try_pop_char), keeping interrupt latency bounded.
  */
 extern void keyboard_interrupt_initialize(void);
+
+/**
+ * @brief Queues a scan code, or counts it as dropped when the ring is full. Called by the PS/2 controller only.
+ *
+ * @param scan_code The byte the keyboard sent.
+ */
+extern void keyboard_receive_scan_code(uint8_t scan_code);
 
 /**
  * @brief Return total number of IRQ1 keyboard interrupts handled.
