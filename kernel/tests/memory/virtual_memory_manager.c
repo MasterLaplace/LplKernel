@@ -224,7 +224,8 @@ KERNEL_TEST(a_device_window_past_4_gib_is_refused)
     kernel_test_check(test, past == 0u, "two pages from 0xFFFFF000 are refused");
 }
 
-#define VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE 0xF0000400u          /**< Past the RAM of the machines this runs on. */
+#define VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE                                                                        \
+    0xFE000400u /**< Below the I/O APIC, past the RAM and the PCI Express configuration space firmware lays out. */
 #define VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE (1920u * 1080u * 4u) /**< Past the 4 MiB one page table maps. */
 
 /**
@@ -258,6 +259,7 @@ KERNEL_TEST(a_write_combining_window_is_mapped_to_its_last_page)
     const uint32_t offset = base % PAGE_SIZE;
     const uint32_t pages = (offset + VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE + PAGE_SIZE - 1u) / PAGE_SIZE;
     const uint32_t tables_before = paging_get_runtime_owned_page_table_count();
+    const uint32_t free_before = physical_memory_manager_get_free_page_count();
     const uint32_t rejected_before = physical_memory_manager_debug_get_rejected_free_count();
     const uint32_t window = kernel_vmm_map_write_combining_window(base, VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE);
 
@@ -274,7 +276,9 @@ KERNEL_TEST(a_write_combining_window_is_mapped_to_its_last_page)
                       "given back, neither its first page nor its last stays mapped");
     kernel_test_check(test, paging_get_runtime_owned_page_table_count() == tables_before,
                       "its page tables go back with it");
-    kernel_test_check(test, physical_memory_manager_debug_get_rejected_free_count() == rejected_before,
+    kernel_test_check(test,
+                      physical_memory_manager_get_free_page_count() == free_before &&
+                          physical_memory_manager_debug_get_rejected_free_count() == rejected_before,
                       "and no frame of it went to the physical memory manager");
 }
 

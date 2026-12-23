@@ -10,14 +10,7 @@ _Static_assert(offsetof(MultibootInfo_t, direct_color_t) == 112u,
 /** Global framebuffer state. */
 static framebuffer_info_t fb_info = {0};
 
-/**
- * @brief A framebuffer the bootloader handed over and the driver could not map whole.
- */
-typedef struct FramebufferRefusal {
-    uint64_t physical_address; /**< Where the bootloader says it starts. */
-    uint64_t size;             /**< Its length in bytes, 0 while none was refused. */
-} FramebufferRefusal_t;
-
+/** What framebuffer_init could not map, for framebuffer_report. */
 static FramebufferRefusal_t framebuffer_refusal = {0};
 
 /** Multiboot info handed over by the bootloader. */
@@ -77,7 +70,8 @@ bool framebuffer_init(void)
     fb_info.buffer = (uint32_t *) (uintptr_t) kernel_vmm_map_write_combining_window(physical_address, size);
     if (fb_info.buffer == NULL)
     {
-        framebuffer_refusal = (FramebufferRefusal_t){.physical_address = physical_address, .size = size};
+        framebuffer_refusal =
+            (FramebufferRefusal_t){.physical_address = physical_address, .size = size, .refused = true};
         return false;
     }
 
@@ -106,6 +100,8 @@ void framebuffer_report(Serial_t *serial)
 bool framebuffer_available(void) { return fb_info.initialized; }
 
 const framebuffer_info_t *framebuffer_get_info(void) { return &fb_info; }
+
+const FramebufferRefusal_t *framebuffer_get_refusal(void) { return &framebuffer_refusal; }
 
 uint32_t framebuffer_color_to_pixel(color_t color)
 {

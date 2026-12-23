@@ -63,6 +63,15 @@ typedef struct {
 } framebuffer_info_t;
 
 /**
+ * @brief A framebuffer the bootloader handed over and the driver could not map whole
+ */
+typedef struct FramebufferRefusal {
+    uint64_t physical_address; /**< Where the bootloader says it starts */
+    uint64_t size;             /**< Its length in bytes */
+    bool refused;              /**< Whether there was one */
+} FramebufferRefusal_t;
+
+/**
  * @name Predefined colors
  * @{
  */
@@ -112,6 +121,13 @@ bool framebuffer_available(void);
  * @return Pointer to the framebuffer info structure
  */
 const framebuffer_info_t *framebuffer_get_info(void);
+
+/**
+ * @brief Get the framebuffer framebuffer_init refused
+ *
+ * @return Pointer to the refusal, whose refused field is false when there was none
+ */
+const FramebufferRefusal_t *framebuffer_get_refusal(void);
 
 /**
  * @brief Clear the entire screen with a color

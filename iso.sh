@@ -63,6 +63,7 @@ cp sysroot/boot/lpl.kernel iso/boot/lpl.kernel
 SCREEN_MODE_ENTRY=""
 if [ -n "${LPL_SCREEN_MODE:-}" ]; then
     SCREEN_MODE_ENTRY="    set gfxpayload=${LPL_SCREEN_MODE},1024x768x32,auto"
+    [ "$GRAPHICS_MODE" = "1" ] || echo "[iso] LPL_SCREEN_MODE is ignored: a text profile has no screen mode to ask for"
 fi
 
 # The cartridge. GRUB loads it as a multiboot module, so the kernel receives a

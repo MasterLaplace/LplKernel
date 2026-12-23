@@ -499,6 +499,38 @@ KERNEL_TEST(the_configuration_space_is_mapped_uncached)
 }
 
 /**
+ * @brief A write-combining window over the configuration space is uncached all the same: a store to a register that
+ *        waits in a combining buffer reaches the device late, and in another order.
+ */
+KERNEL_TEST(a_write_combining_window_over_the_configuration_space_is_uncached)
+{
+    const AdvancedConfigurationAndPowerInterfaceMemoryMappedConfigurationState_t *mcfg =
+        advanced_configuration_and_power_interface_memory_mapped_configuration();
+    PageTableEntry_t entry = {0};
+
+    if (mcfg->allocation_count == 0u ||
+        peripheral_component_interconnect_express_judge_window(
+            mcfg->allocations[0].base_address, mcfg->allocations[0].start_bus, mcfg->allocations[0].end_bus) !=
+            PERIPHERAL_COMPONENT_INTERCONNECT_EXPRESS_WINDOW_USABLE)
+    {
+        kernel_test_skip(test, "no usable MCFG window");
+        return;
+    }
+
+    const uint32_t base =
+        (uint32_t) mcfg->allocations[0].base_address + ((uint32_t) mcfg->allocations[0].start_bus << 20u);
+    const uint32_t window =
+        kernel_vmm_map_write_combining_window(base, PERIPHERAL_COMPONENT_INTERCONNECT_EXPRESS_CONFIGURATION_SIZE);
+    const bool mapped = window != 0u && paging_get_page_table_entry(window, &entry);
+
+    if (window != 0u)
+        kernel_vmm_unmap_device_window(window, PERIPHERAL_COMPONENT_INTERCONNECT_EXPRESS_CONFIGURATION_SIZE);
+    kernel_test_check(test, mapped, "a window over the first function's 4 KiB is mapped");
+    kernel_test_check(test, entry.cache_disable && entry.write_through && !entry.page_attribute_table,
+                      "its page is uncached, and combines nothing");
+}
+
+/**
  * @brief A window is refused when its buses end past 4 GiB, the sum taken without wrapping however near 2^64 the
  *        base lies, or when they cover usable RAM; one that ends at 4 GiB exactly, over no RAM, is usable.
  */

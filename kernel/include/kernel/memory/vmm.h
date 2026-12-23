@@ -117,22 +117,19 @@ void kernel_vmm_free_pages(void *ptr, uint32_t page_count);
  * @brief Maps a device's memory window into a free run of kernel virtual pages, writable, with the
  *        memory type its frames decide: uncached for a device's registers.
  *
- * @details Every window takes the memory type of its frames, never of its kind, so that no page has
- *          two memory types (Intel SDM vol. 3, §14.12.4): a page the kernel's map of physical memory
- *          holds, the first MiB among them, takes that map's write-back type, and the MTRRs decide its
- *          effective type; any other page is write-back when the first 64 entries of the boot memory
- *          map call it RAM, ACPI reclaimable or ACPI NVS memory, or call it reserved and the memory
- *          type range registers say write-back over it, as Linux maps ACPI memory, and uncached
- *          otherwise. A device's registers usually lie where no entry reaches, or in reserved memory
- *          the registers leave uncached, so they are cache-disabled and write-through: a cached read
- *          would return whatever the line held when it was filled, which for a status register is the
- *          answer to a question nobody asked. A frame inside a range kernel_vmm_declare_uncached_range
- *          declared is uncached whatever the registers say over it, as the PCI Express configuration
- *          space is, which SeaBIOS leaves write-back on q35 at 0xB0000000 (#58). A window that reaches usable
- *          RAM past the first MiB is refused and counted, as Linux refuses ioremap on System RAM: those
- *          frames belong to the physical memory manager. Registers the map calls ACPI reclaimable or
- *          NVS memory are mapped, write-back. A window that cannot be mapped whole is given back
- *          without freeing its frames, as kernel_vmm_unmap_device_window does.
+ * @details Every window but a write-combining one takes the memory type of its frames, never of its
+ *          kind, so that no page has two memory types (Intel SDM vol. 3, §14.12.4): a page the kernel's map of physical
+ * memory holds, the first MiB among them, takes that map's write-back type, and the MTRRs decide its effective type;
+ * any other page is write-back when the first 64 entries of the boot memory map call it RAM, ACPI reclaimable or ACPI
+ * NVS memory, or call it reserved and the memory type range registers say write-back over it, as Linux maps ACPI
+ * memory, and uncached otherwise. A device's registers usually lie where no entry reaches, or in reserved memory the
+ * registers leave uncached, so they are cache-disabled and write-through: a cached read would return whatever the line
+ * held when it was filled, which for a status register is the answer to a question nobody asked. A frame inside a range
+ * kernel_vmm_declare_uncached_range declared is uncached whatever the registers say over it, as the PCI Express
+ * configuration space is, which SeaBIOS leaves write-back on q35 at 0xB0000000 (#58). A window that reaches usable RAM
+ * past the first MiB is refused and counted, as Linux refuses ioremap on System RAM: those frames belong to the
+ * physical memory manager. Registers the map calls ACPI reclaimable or NVS memory are mapped, write-back. A window that
+ * cannot be mapped whole is given back without freeing its frames, as kernel_vmm_unmap_device_window does.
  *
  * @param physical_base Physical address of the window, as its base address register gives it.
  * @param size          Window length in bytes.
@@ -164,8 +161,10 @@ bool kernel_vmm_declare_uncached_range(uint64_t physical_base, uint64_t size);
  *
  * @details The window is mapped whole or refused, so that no address of it faults. Its pages combine writes, whatever
  *          memory type a device window would give their frames, or write through on a processor without a page
- *          attribute table (page_attribute_table.h); a page the kernel's map of physical memory holds keeps that map's
- *          type, as in every window. kernel_vmm_unmap_device_window gives it back.
+ *          attribute table (page_attribute_table.h). As in every window, a page the kernel's map of physical memory
+ *          holds keeps that map's type, and one kernel_vmm_declare_uncached_range declared is uncached. The caller
+ *          makes sure that no device window maps the same frames, which would give them two memory types.
+ *          kernel_vmm_unmap_device_window gives it back.
  *
  * @param physical_base Physical address of the window, on the 64 bits a bootloader or a base address register gives.
  * @param size          Window length in bytes.

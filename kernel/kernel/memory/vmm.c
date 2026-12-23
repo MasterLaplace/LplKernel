@@ -85,8 +85,8 @@ static bool vmm_frame_is_declared_uncached(uint32_t frame)
 }
 
 /**
- * @brief The entry @p frame gets in a window: @p pte_flags, with the memory type the frame decides, whatever kind of
- *        window asks, so that no page has two memory types (Intel SDM vol. 3, §14.12.4), between two windows either.
+ * @brief The entry @p frame gets in a window: @p pte_flags, with the memory type the frame decides, so that no page
+ *        has two memory types (Intel SDM vol. 3, §14.12.4), between two windows either, unless the flags name one.
  *
  * @details A frame the kernel's map of physical memory holds takes that map's type. That map keeps the first MiB
  *          write-back, as Linux does, and past it only RAM (physical_memory_manager_restrict_boot_mapping): a window
@@ -95,7 +95,9 @@ static bool vmm_frame_is_declared_uncached(uint32_t frame)
  *          memory map calls it memory, or reserved where the MTRRs say write-back over it, as SeaBIOS leaves its ACPI
  *          tables, and uncached otherwise: a reserved page under any other type, or one no entry holds, whether an
  *          ACPI table or a device's registers lie there. Flags that name a type themselves, with the PAT or the
- *          write-through bit, as a write-combining window's do, keep it on every frame that map does not hold.
+ *          write-through bit, as a write-combining window's do, keep it on every frame that map does not hold and no
+ *          range declares uncached. Those frames get a second type if a device window maps them too, which nothing
+ *          checks: the driver that combines writes to them is the only one to map them.
  */
 static PageTableEntry_t vmm_window_page_flags(uint32_t frame, PageTableEntry_t pte_flags)
 {
@@ -103,12 +105,13 @@ static PageTableEntry_t vmm_window_page_flags(uint32_t frame, PageTableEntry_t p
     const bool held = frame < KERNEL_VMM_DYNAMIC_START - KERNEL_VIRTUAL_BASE &&
                       paging_get_page_table_entry(frame + KERNEL_VIRTUAL_BASE, &direct) &&
                       ((uint32_t) direct.page_frame_base << 12u) == frame;
+    const bool declared_uncached = vmm_frame_is_declared_uncached(frame);
     const bool names_its_type = pte_flags.page_attribute_table || pte_flags.write_through;
 
-    if (!held && names_its_type)
+    if (names_its_type && !held && !declared_uncached)
         return pte_flags;
 
-    const bool uncached = !held && (vmm_frame_is_declared_uncached(frame) || !vmm_frame_is_write_back(frame));
+    const bool uncached = !held && (declared_uncached || !vmm_frame_is_write_back(frame));
 
     pte_flags.write_through = held ? direct.write_through : uncached;
     pte_flags.cache_disable = held ? direct.cache_disable : uncached;

@@ -51,7 +51,33 @@ KERNEL_TEST(every_page_of_the_screen_is_mapped_and_combines_writes)
 }
 
 /**
- * @brief A framebuffer above 4 GiB is refused, and not mapped at the low 32 bits of its address (#573).
+ * @brief Whether framebuffer_init refuses a 1920-pixel wide framebuffer of @p height rows at @p address, and keeps
+ *        that address and its size for framebuffer_report.
+ */
+static bool framebuffer_test_is_refused(uint64_t address, uint32_t height)
+{
+    MultibootInfo_t *const real_info = multiboot_info;
+    MultibootInfo_t made_up = {.flags = FRAMEBUFFER_TEST_AVAILABLE_FLAG,
+                               .framebuffer_addr = address,
+                               .framebuffer_pitch = 1920u * 4u,
+                               .framebuffer_width = 1920u,
+                               .framebuffer_height = height,
+                               .framebuffer_bpp = 32u,
+                               .framebuffer_type = FRAMEBUFFER_TEST_DIRECT_COLOR};
+
+    multiboot_info = &made_up;
+    const bool initialized = framebuffer_init();
+    multiboot_info = real_info;
+
+    const FramebufferRefusal_t *const refusal = framebuffer_get_refusal();
+
+    return !initialized && !framebuffer_available() && refusal->refused && refusal->physical_address == address &&
+           refusal->size == 1920ull * 4u * height;
+}
+
+/**
+ * @brief A framebuffer above 4 GiB is refused, and not mapped at the low 32 bits of its address (#573), and so is one
+ *        of no row; the address and the size the boot line gives are the bootloader's.
  *
  * @details The bootloader's description is made up, so the test runs only where the driver has no real one.
  */
@@ -63,18 +89,7 @@ KERNEL_TEST(a_framebuffer_above_4_gib_is_refused)
         return;
     }
 
-    MultibootInfo_t *const real_info = multiboot_info;
-    MultibootInfo_t made_up = {.flags = FRAMEBUFFER_TEST_AVAILABLE_FLAG,
-                               .framebuffer_addr = 0x1F0000000ull,
-                               .framebuffer_pitch = 1920u * 4u,
-                               .framebuffer_width = 1920u,
-                               .framebuffer_height = 1080u,
-                               .framebuffer_bpp = 32u,
-                               .framebuffer_type = FRAMEBUFFER_TEST_DIRECT_COLOR};
-
-    multiboot_info = &made_up;
-    const bool initialized = framebuffer_init();
-    multiboot_info = real_info;
-
-    kernel_test_check(test, !initialized && !framebuffer_available(), "the driver refuses it");
+    kernel_test_check(test, framebuffer_test_is_refused(0x1F0000000ull, 1080u),
+                      "one above 4 GiB is refused, with its whole address and its size");
+    kernel_test_check(test, framebuffer_test_is_refused(0xE0000000ull, 0u), "one of no row is refused, and reported");
 }
