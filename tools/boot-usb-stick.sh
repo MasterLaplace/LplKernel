@@ -17,7 +17,7 @@ Exit status: 0 when every image passes by both firmwares, 1 when one does not, 2
 EOT
 }
 
-readonly STICK_SIZE=64M DISK_SIZE=16M
+readonly SMALLEST_STICK=64M DISK_SIZE=16M
 readonly ENGINE_STARTED='Engine: authoritative tick is'
 readonly BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}" OVMF="${OVMF:-/usr/share/OVMF}"
 
@@ -38,21 +38,20 @@ head -c "$DISK_SIZE" /dev/urandom > "$work/disk"
 
 # boot <image> <BIOS|UEFI> <directory>: one boot, whose verdict is the exit status and one line.
 boot() {
-    local image="$1" firmware="$2" run="$3" machine=() emulator started=0 verdict=""
+    local image="$1" firmware="$2" run="$3" uefi=() emulator started=0 verdict=""
     mkdir "$run"
     cp "$image" "$run/stick"
-    truncate -s "$STICK_SIZE" "$run/stick"
+    truncate -s ">$SMALLEST_STICK" "$run/stick"
     cp "$work/disk" "$run/sata"
     cp "$work/disk" "$run/nvme"
     : > "$run/serial.log"
     if [ "$firmware" = UEFI ]; then
         cp "$OVMF/OVMF_VARS_4M.fd" "$run/variables"
-        machine=(-machine q35
-            -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF/OVMF_CODE_4M.fd"
+        uefi=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF/OVMF_CODE_4M.fd"
             -drive "if=pflash,format=raw,unit=1,file=$run/variables")
     fi
 
-    qemu-system-x86_64 "${machine[@]}" -m 512M -smp 2 -vga std -display none -no-reboot -nic none \
+    qemu-system-x86_64 -machine q35 "${uefi[@]}" -m 512M -smp 2 -vga std -display none -no-reboot -nic none \
         -serial "file:$run/serial.log" -device qemu-xhci \
         -drive "if=none,id=stick,format=raw,file=$run/stick" -device usb-storage,drive=stick,bootindex=0 \
         -drive "if=none,id=sata,format=raw,file=$run/sata" -device ide-hd,drive=sata \

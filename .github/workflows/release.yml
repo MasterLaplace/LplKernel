@@ -64,8 +64,9 @@ jobs:
         with:
           config-header: kernel/include/kernel/config.h
           prefix: KERNEL
-      # Not tied to the step before having created the release: when only this one failed, running the
-      # job again finds the release made and still attaches the images.
+      # Not tied to the step before having created the release: when only this one failed, "Re-run failed
+      # jobs" finds the release made and still attaches the images. "Re-run all jobs" does not: the tag
+      # exists by then, so `check` finds nothing due.
       - name: Attach the images
         env:
           GH_TOKEN: ${{ github.token }}
