@@ -125,20 +125,6 @@ static uint8_t personal_system_2_mouse_send(uint8_t value)
     return response == PERSONAL_SYSTEM_2_MOUSE_ACKNOWLEDGE ? 1u : 0u;
 }
 
-void personal_system_2_mouse_receive_byte(uint8_t byte)
-{
-    uint32_t slot = 0u;
-
-    if (kernel_spsc_ring_reserve(&personal_system_2_mouse_ring, 1u, &slot) == 0u)
-    {
-        kernel_spsc_ring_count_rejected(&personal_system_2_mouse_ring, 1u);
-        return;
-    }
-
-    personal_system_2_mouse_ring_slots[slot] = byte;
-    kernel_spsc_ring_publish(&personal_system_2_mouse_ring, 1u);
-}
-
 /**
  * @brief Acknowledges the controller that DELIVERED this interrupt, asked about THIS line.
  *
@@ -206,6 +192,20 @@ static int32_t personal_system_2_mouse_axis_delta(uint8_t raw, uint8_t overflow,
     if (overflow != 0u)
         return 0;
     return negative != 0u ? (int32_t) raw - 256 : (int32_t) raw;
+}
+
+void personal_system_2_mouse_receive_byte(uint8_t byte)
+{
+    uint32_t slot = 0u;
+
+    if (kernel_spsc_ring_reserve(&personal_system_2_mouse_ring, 1u, &slot) == 0u)
+    {
+        kernel_spsc_ring_count_rejected(&personal_system_2_mouse_ring, 1u);
+        return;
+    }
+
+    personal_system_2_mouse_ring_slots[slot] = byte;
+    kernel_spsc_ring_publish(&personal_system_2_mouse_ring, 1u);
 }
 
 uint8_t personal_system_2_mouse_initialize(void)

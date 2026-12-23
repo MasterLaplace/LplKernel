@@ -42,19 +42,6 @@ static char keyboard_character_queue[KEYBOARD_SCANCODE_RING_CAPACITY];
 static uint32_t keyboard_character_queue_head = 0u;
 static uint32_t keyboard_character_queue_tail = 0u;
 
-void keyboard_receive_scan_code(uint8_t scan_code)
-{
-    uint32_t slot = 0u;
-
-    if (kernel_spsc_ring_reserve(&keyboard_scancode_ring, 1u, &slot) == 0u)
-        kernel_spsc_ring_count_rejected(&keyboard_scancode_ring, 1u);
-    else
-    {
-        keyboard_scancode_slots[slot] = scan_code;
-        kernel_spsc_ring_publish(&keyboard_scancode_ring, 1u);
-    }
-}
-
 static void keyboard_interrupt_handler(const InterruptFrame_t *frame)
 {
     (void) frame;
@@ -96,6 +83,19 @@ static void keyboard_decode_pending_scan_codes(void)
         }
         kernel_spsc_ring_release(&keyboard_scancode_ring, run);
         room -= run;
+    }
+}
+
+void keyboard_receive_scan_code(uint8_t scan_code)
+{
+    uint32_t slot = 0u;
+
+    if (kernel_spsc_ring_reserve(&keyboard_scancode_ring, 1u, &slot) == 0u)
+        kernel_spsc_ring_count_rejected(&keyboard_scancode_ring, 1u);
+    else
+    {
+        keyboard_scancode_slots[slot] = scan_code;
+        kernel_spsc_ring_publish(&keyboard_scancode_ring, 1u);
     }
 }
 
