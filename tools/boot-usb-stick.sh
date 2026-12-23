@@ -7,7 +7,8 @@ Usage: tools/boot-usb-stick.sh <image>...
 
 Boots each release image under QEMU as a PC does from a USB stick it was written to, once by BIOS
 and once by UEFI, beside a SATA disk and an NVMe disk full of random bytes. An image passes when
-its engine starts, still runs 5 seconds later, and left both disks byte for byte as they were.
+its engine starts, still runs 5 seconds later, holds no shell, and left both disks byte for byte as
+they were.
 
   BOOT_TIMEOUT  seconds an image has to start its engine (default: 120)
   OVMF          directory of the UEFI firmware OVMF_CODE_4M.fd and OVMF_VARS_4M.fd
@@ -18,7 +19,7 @@ EOT
 }
 
 readonly SMALLEST_STICK=64M DISK_SIZE=16M
-readonly ENGINE_STARTED='Engine: authoritative tick is'
+readonly ENGINE_STARTED='Engine: authoritative tick is' NO_SHELL='[LPLTLM] console present=0 '
 readonly BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}" OVMF="${OVMF:-/usr/share/OVMF}"
 
 case "${1:-}" in
@@ -72,6 +73,9 @@ boot() {
     wait "$emulator" 2> /dev/null || true
 
     if grep -aq 'KERNEL PANIC' "$run/serial.log"; then verdict="the kernel panicked"; fi
+    if [ -z "$verdict" ] && ! grep -aqF "$NO_SHELL" "$run/serial.log"; then
+        verdict="it does not report that it holds no shell, build it with KERNEL_CONSOLE=0"
+    fi
     for disk in sata nvme; do
         cmp -s "$work/disk" "$run/$disk" || verdict="${verdict:+$verdict, and }its run changed the $disk disk"
     done

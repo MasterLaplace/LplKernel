@@ -106,9 +106,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools qemu-system-x86 ovmf
 
+      # A published image holds no shell (#102): what is not compiled in cannot be reached.
       - name: Build the images (client + server)
         env:
           SMOKE_TESTS: "0"
+          KERNEL_CONSOLE: "0"
         run: ./pipeline_profiles.sh
 
       - name: Boot each image as a USB stick, by BIOS and by UEFI, beside disks it must not change

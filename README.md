@@ -31,6 +31,9 @@ What to expect:
   nothing there: its text needs a PC that starts by BIOS, which firmwares call Legacy or CSM.
 - **The keyboard and the mouse** are read as PS/2 ones. A laptop's own often are; a USB one works only where
   the firmware presents it as PS/2.
+- **No shell**, on purpose: the console is left out of the image, not merely locked, so there is no command to
+  type and nothing there to attack. [Talos Linux](https://docs.siderolabs.com/talos/v1.11/learn-more/philosophy)
+  makes the same choice.
 - **Your disks**: a release image is published after `tools/boot-usb-stick.sh` started it under QEMU, by BIOS
   and by UEFI, beside a SATA and an NVMe disk that both came out unchanged.
 - **No run on a real PC has been reported yet**, so yours is worth
