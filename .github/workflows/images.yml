@@ -37,13 +37,13 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/src
-          key: ${{ runner.os }}-lplkernel-src-gcc14-v3
+          key: ${{ runner.os }}-lplkernel-src-gcc14-v4
 
       - name: Restore toolchain cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/i686-elf
-          key: ${{ runner.os }}-lplkernel-toolchain-gcc14-v3
+          key: ${{ runner.os }}-lplkernel-toolchain-gcc14-v4
 
       - name: Install deps and build cross-toolchain (if not cached)
         run: |
@@ -61,11 +61,23 @@ jobs:
 
           BINUTILS=binutils-2.42
           GCC=gcc-14.2.0
+          # What it compiles ends up in the published images, so each archive is checked against the
+          # SHA-512 its project publishes: sourceware.org/pub/binutils/releases/sha512.sum and
+          # sourceware.org/pub/gcc/releases/gcc-14.2.0/sha512.sum.
+          fetch() {
+            if [ -d "$1" ]; then return; fi
+            wget -q "$2/$1.tar.gz"
+            echo "$3  $1.tar.gz" | sha512sum --check --strict
+            tar -xzf "$1.tar.gz"
+          }
           mkdir -p ~/src && cd ~/src
-          [ -d "$BINUTILS" ] || { wget -q "http://ftp.gnu.org/gnu/binutils/${BINUTILS}.tar.gz" && tar -xzf "${BINUTILS}.tar.gz"; }
-          [ -d "$GCC" ]      || { wget -q "http://ftp.gnu.org/gnu/gcc/${GCC}/${GCC}.tar.gz" && tar -xzf "${GCC}.tar.gz"; }
+          fetch "$BINUTILS" https://ftp.gnu.org/gnu/binutils \
+            1e4ee462513eadd3c540e4782f9661df62ecbcd4d6297d61dcc0845ae7d30243c57571787706af3bb4d561e4350609d7057307290e81d76290a301f159a6abc5
+          fetch "$GCC" "https://ftp.gnu.org/gnu/gcc/$GCC" \
+            d6828a5702ff4b667cc3e1e7e9f180191041b7efb68ffdc54248a42aa1799f41db6743acfe9ab74ea59977ba06f425fcf943a9fe3a77f9db706fc6bdbd657c1a
 
-          # GCC needs gmp/mpfr/mpc; download_prerequisites vendors matching versions.
+          # GCC needs gmp/mpfr/mpc; download_prerequisites vendors matching versions, and checks them
+          # against the SHA-512 its own archive carries.
           # Guarded so a cached $GCC source tree isn't re-vendored (it would error).
           [ -e "$GCC/gmp" ] || (cd "$GCC" && ./contrib/download_prerequisites)
 
