@@ -92,7 +92,8 @@ QEMU's window reads the shown page in place, at the address the offset registers
 resolve pass still writes each pixel once, straight into the memory shown. Only a native driver removes tearing there.
 
 **Mapping.** Every page a backend uses is mapped, whatever the screen's size, and combines writes. A framebuffer above
-4 GiB is refused (#573).
+4 GiB is refused (#573), and so is one over memory the boot map calls usable RAM, as Linux's
+[`ioremap`](https://github.com/torvalds/linux/blob/v6.12/arch/x86/mm/ioremap.c#L213-L220) does.
 
 ## 5. Between two frames
 
