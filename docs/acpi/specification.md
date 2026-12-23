@@ -45,13 +45,14 @@ links to its page in the PDF.
 | N11 firmware handshake | ACPI mode, `\_OSI`, `\_REV`, `_REG`, `_STA` and `_INI`, `\_SB._OSC`, processor `_OSC` or `_PDC` | #540 to #545 |
 | N12 `_CST` for every CPU | entry register, type, latency and power, bound to a CPU slot | #57, #298, #135 |
 | N13 PCI INTx routing | `\_PIC (1)` in the APIC model; where each interrupt pin of a root bus, or of a bus below a bridge firmware describes, goes, from the `_PRT` of every root bridge and of every bridge below one, and the links they name | #59, #801 |
+| N14 soft off | the machine turned off once its application ends, from `\_S5`, `_TTS` and `_PTS` (§3.12) | #941 |
 
 The later needs reuse the same layers, each adding its own entry points to the needs path (§4.1): P-states and
-CPPC (#302), reset and soft-off (#294), events and the embedded controller (#547), battery, AC, thermal and lid (#548), sleep states (#295).
+CPPC (#302), the reset and the wake by the RTC alarm (#294), events and the embedded controller (#547), battery, AC, thermal and lid (#548), sleep states (#295).
 
 ### 1.3 The needs path
 
-The needs path is the set of evaluations the kernel makes at boot, and every method they call:
+The needs path is the set of evaluations the kernel makes, and every method they call:
 
 - the table-level code of every definition block;
 - `\_INI`, `\_SB._INI`, `_REG`, `_STA` and `_INI` (§3.8);
@@ -61,7 +62,8 @@ The needs path is the set of evaluations the kernel makes at boot, and every met
 - `\_PIC`, the `_PRT` of each root bridge and of each bridge below one, the `_ADR` of their Device children, the
   `_STA` and `_HID` of children that name the same function, and the `_PRS` and `_CRS` of each link they name
   (§3.11);
-- the tables that `Load` and `LoadTable` bring in.
+- the tables that `Load` and `LoadTable` bring in;
+- when it turns the machine off, `\_S5`, `\_TTS` and `\_PTS` (§3.12).
 
 It decides which opcodes are executed (§4.1). It is computed on every corpus machine twice: as a static closure,
 and as a run (§8.4).
@@ -91,7 +93,7 @@ Each item is left out on purpose. "Brings it back" names what reverses the decis
 | A `_PRT` Source name that resolves to nothing, which ACPICA keeps empty and Linux reads as a pin wired to its SourceIndex | the SourceIndex of such an entry indexes a link's resources, not an interrupt: the entry is published without one (`entries_malformed`), and stops a lookup as the one Linux keeps does | a target whose `_PRT` names a missing link |
 | A `_PRT` Source given as a String | the Source is a NamePath ([§6.2.14]); ACPICA also takes a String | a machine that gives one |
 | A root bridge's bus from the bus range of its `_CRS` | `_BBN` gives it, as for a PCI_Config region (§3.6); Linux reads `_CRS` first | a root bridge whose `_CRS` and `_BBN` disagree |
-| T-states, S1 and S2, `_GTS`, `_BFS`, `_TTS`, hotplug, WMI, video extensions, APEI, active cooling | no need asks for them | the issue that names one |
+| T-states, S1 and S2, `_GTS`, `_BFS`, hotplug, WMI, video extensions, APEI, active cooling | no need asks for them | the issue that names one |
 | A parse tree, method-body copies, a disassembler or a debugger in ring 0 | execution runs from the bytes (§3.6) | none |
 | Resource conversion into native structures | a zero-copy iterator over the descriptors suffices (§3.10) | none |
 
@@ -125,7 +127,7 @@ L2 namespace     nodes, hash, resolution, definition-block load (DSDT, SSDTs, Lo
 L3 interpreter   values, objects, frames, control flow, conversions, budgets
 L4 regions       SystemMemory, SystemIO and PCI_Config handlers, fields, mapping cache
 L5 OS services   _OSI, _OS, _REV, Notify queue, Sleep, Stall, Timer, host interface
-L6 consumers     namespace initialisation, _OSC, _CST, _PIC with _PRT; later _PSS and _CPC, _S5
+L6 consumers     namespace initialisation, _OSC, _CST, _PIC with _PRT, _S5; later _PSS and _CPC
 ```
 
 Each layer calls only the ones above it. L6 is ordinary kernel code: it asks the interpreter to evaluate objects
@@ -156,6 +158,7 @@ architecture supplies the host interface.
 | `kernel/kernel/acpi/initialization.c`, `kernel/include/kernel/acpi/initialization.h` | the initialisation sequence of §3.8 and the boot's load |
 | `kernel/kernel/acpi/resources.c` | the zero-copy resource-template iterator |
 | `kernel/kernel/acpi/processor_idle.c` | `_CST` per processor, its binding to CPU slots, the published table (§3.10) |
+| `kernel/kernel/acpi/soft_off.c`, `kernel/include/kernel/acpi/soft_off.h` | the way to the soft off state (§3.12) |
 | `kernel/arch/i386/cpu/acpi_host.c` | the host interface in ring 0: windows, memory types, ports, PCI, time, sleep |
 | `kernel/arch/i386/cpu/helpers/acpi_helper.c`, `kernel/include/kernel/cpu/helpers/acpi_helper.h` | the boot's `[LPLTLM] acpi` records |
 | `kernel/arch/i386/lib/asmutils.s`, `kernel/include/kernel/lib/asmutils.h` | the 8-, 16- and 32-bit port accesses of the ring-0 host |
@@ -850,6 +853,27 @@ bridge firmware describes, are published, as Linux v6.17 reads them when a drive
 - **The table is published once,** as plain data the drivers read, with one `[LPLTLM] acpi.prt` line: the model, the
   counts and the fold of the routes.
 
+### 3.12 Turning the machine off
+
+When the application ends, the kernel takes the machine to the soft off state ([§16.1.7]) with the boot's load. An
+application that could not start leaves the machine on.
+
+- **The whole way is known before anything is touched.** First the registers, each reached and none a protected port:
+  PM1a_CNT, and PM1b_CNT when the FADT gives one; on a hardware-reduced platform, SLEEP_CONTROL_REG and
+  SLEEP_STATUS_REG ([§4.8.3.7]). Then the types `\_S5` gives ([§7.4.2.6]): its first two Integers, or the two low bytes
+  of the only one, as ACPICA reads it (`AcpiGetSleepTypeData`). Without either, no method runs and no register is
+  written.
+- **The firmware is told:** `\_TTS (5)`, then `\_PTS (5)` ([§7.5]). One that is absent or fails does not stop the rest,
+  as in Linux.
+- **The registers are written as ACPICA does** (`AcpiHwLegacySleep`, `AcpiHwExtendedSleep`). On fixed hardware, every
+  GPE is disabled and the status of every event cleared, since one already set turns the machine on again; then the
+  types are written alone, since some hardware misses a type that comes with SLP_EN, and again with it. On a
+  hardware-reduced platform, WAK_STS is cleared and the type written with SLP_EN.
+- **No event is armed to wake the machine:** ACPICA enables the GPEs its host set for wake again. The enables of the
+  fixed events are left as firmware set them, so the power button still turns the machine on.
+- **SLP_EN is written once more after ten seconds,** for the chipsets that read the register that slowly. A machine
+  that runs ten seconds later is halted, and COM1 says why: `unreachable`, `no-type` or `still-running`.
+
 ---
 
 ## 4. The AML subset
@@ -865,7 +889,7 @@ bridge firmware describes, are published, as Linux v6.17 reads them when a drive
    its own: `Unload`, `Fatal`, `BreakPoint`, `Wait`, `Reset`, `FindSetLeftBit` and `FindSetRightBit`, and in a method
    `Mutex` and `Event`, which declare temporaries (§5.1); every other fails with `unimplemented_operator`, counted,
    until a count asks for it. A later need adds the closure of its own
-   entry points: `_PSS` and `_CPC`, `_PTS` and `\_S5`. `tools/acpi/corpus.sh closure` compares what the closure
+   entry points, `_PSS` and `_CPC`. `tools/acpi/corpus.sh closure` compares what the closure
    reaches with the run list where it reaches it: in a method body, what the interpreter runs; in table-level code,
    that and the declarations the load takes, but `DataTableRegion`, whose statement fails (§4.5). An opcode the run
    list leaves out there fails it.
@@ -1446,7 +1470,7 @@ published image. The made-up ASL is ours, under MIT.
   that `Load` places (below). The directory read from it is compared with one `tools/acpi/oracles/expected_directory.py`
   reads from the same dump, apart from the kernel's code.
 - **For each machine** the harness prints the decode errors, the namespace dump and its fold, the census counts,
-  the needs-path closure, and the needs-path run (§3.8, steps 0 to 9) with the opcodes, spaces and access types it
+  the needs-path closure, and the needs-path run (§3.8, steps 0 to 9, then §3.12) with the opcodes, spaces and access types it
   executed. Step 0 meets the firmware the FADT describes, as it boots ([§4.8.2.5]): with a legacy mode, SMI_CMD and
   ACPI_ENABLE both set, SCI_EN reads clear until ACPI_ENABLE is written to SMI_CMD, and set once the write returns,
   the SMI handler's last action ([§5.2.9]); without one, SCI_EN reads set from the start, as on a platform that only
@@ -1609,6 +1633,7 @@ its page.
 [§4.8.2.2.1.3]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=143
 [§4.8.2.5]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=148
 [§4.8.3.2.1]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=153
+[§4.8.3.7]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=157
 [§5.2.9]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=182
 [§5.2.10.1]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=200
 [§5.2.12.2]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=207
@@ -1634,10 +1659,13 @@ its page.
 [§6.4.3.7]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=525
 [§6.5.1]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=547
 [§6.5.4]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=549
+[§7.4.2.6]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=583
+[§7.5]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=586
 [§8.1]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=587
 [§8.1.4]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=592
 [§8.4]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=594
 [§8.4.1.1]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=595
+[§16.1.7]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=902
 [§19.3.2.2]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=1000
 [§19.3.5]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=1004
 [§19.3.5.4]: https://uefi.org/sites/default/files/resources/ACPI_Spec_6.6.pdf#page=1006

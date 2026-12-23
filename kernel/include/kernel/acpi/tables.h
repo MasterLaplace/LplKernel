@@ -728,6 +728,17 @@ extern bool advanced_configuration_and_power_interface_set_power_management_cont
     const AdvancedConfigurationAndPowerInterfaceHost_t *host, const uint16_t ports[2], uint32_t bits);
 
 /**
+ * @brief Disables every general-purpose event, then clears its status: writes 0 to each byte of GPE0_EN and GPE1_EN,
+ *        then ones to each byte of GPE0_STS and GPE1_STS. A block this layer does not reach is left as it is.
+ *
+ * @param host The host the ports are written through.
+ * @param fadt The FADT.
+ */
+extern void advanced_configuration_and_power_interface_silence_general_purpose_events(
+    const AdvancedConfigurationAndPowerInterfaceHost_t *host,
+    const AdvancedConfigurationAndPowerInterfaceFixedDescription_t *fadt);
+
+/**
  * @brief Puts the platform a normalised FADT describes in ACPI mode, through @p host (§3.8 step 0).
  *
  * @details Nothing is written when the platform is hardware-reduced, when SCI_EN, in either PM1

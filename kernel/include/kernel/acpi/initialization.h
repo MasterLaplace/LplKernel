@@ -30,6 +30,7 @@
 #define KERNEL_ACPI_INITIALIZATION_H
 
 #include <kernel/acpi/machine_language.h>
+#include <kernel/acpi/soft_off.h>
 #include <kernel/acpi/tables.h>
 
 #include <stdbool.h>
@@ -290,5 +291,14 @@ advanced_configuration_and_power_interface_initialization(void);
  */
 extern const struct AdvancedConfigurationAndPowerInterfaceProcessorIdleTable *
 advanced_configuration_and_power_interface_processor_idle(void);
+
+/**
+ * @brief Turns this machine off (advanced_configuration_and_power_interface_soft_off), with the boot's load and the
+ *        FADT of the boot's directory; needs the kernel tick running.
+ *
+ * @return Why the machine still runs.
+ */
+extern AdvancedConfigurationAndPowerInterfaceSoftOffOutcome_t
+advanced_configuration_and_power_interface_turn_machine_off(void);
 
 #endif /* KERNEL_ACPI_INITIALIZATION_H */

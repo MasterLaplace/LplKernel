@@ -510,6 +510,57 @@ __attribute__((constructor)) void kernel_initialize(void)
 }
 
 /**
+ * @brief Runs the application of the build's profile until its user leaves it.
+ *
+ * @return false when it could not start.
+ */
+static bool kernel_run_application(void)
+{
+    if (hardware_abstraction_layer_display_available())
+    {
+#if defined(LPL_PLUGIN_UNAVAILABLE)
+        serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: client app unavailable (no engine module)\n");
+        kernel_sysmon_run(&com1);
+        return true;
+#else
+        const uint8_t *cartridge = NULL;
+        uint32_t cartridge_size = 0u;
+        if (boot_module_find("world.lplpak", &cartridge, &cartridge_size))
+            return libengine_client_app_run(cartridge, cartridge_size);
+        return libengine_client_app_run(NULL, 0u);
+#endif
+    }
+
+    kernel_splash_finish();
+    terminal_write_string(WELCOME_MESSAGE);
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+    terminal_write_string("[" KERNEL_SYSTEM_STRING "]: loading ...\n\n");
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
+    terminal_write_string(kernel_identity_configuration());
+    terminal_setcolor(vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_BLACK));
+#if defined(LPL_PLUGIN_UNAVAILABLE)
+    kernel_console_run_interactive_loop(&com1);
+    return true;
+#else
+    return libengine_server_app_run();
+#endif
+}
+
+/**
+ * @brief Turns the machine off; on one that stays on, says why on COM1 and returns, and boot.S halts it.
+ */
+static void kernel_turn_machine_off(void)
+{
+    serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: turning the machine off\n");
+
+    const uint8_t outcome = (uint8_t) advanced_configuration_and_power_interface_turn_machine_off();
+
+    serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: the machine is still on: ");
+    serial_write_string(&com1, advanced_configuration_and_power_interface_soft_off_outcome_name(outcome));
+    serial_write_string(&com1, "\n");
+}
+
+/**
  * @brief Kernel entry point, called by boot.S between the global constructors and destructors.
  *
  * @note The engine module is optional: when LplPlugin is absent, config.sh drops libengine from
@@ -537,35 +588,8 @@ void kernel_main(void)
     kernel_test_run_stage(KERNEL_TEST_STAGE_PUBLISHED, &com1);
 #endif
 
-    if (hardware_abstraction_layer_display_available())
-    {
-#if defined(LPL_PLUGIN_UNAVAILABLE)
-        serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: client app unavailable (no engine module)\n");
-        kernel_sysmon_run(&com1);
-#else
-        const uint8_t *cartridge = NULL;
-        uint32_t cartridge_size = 0u;
-        if (boot_module_find("world.lplpak", &cartridge, &cartridge_size))
-            libengine_client_app_run(cartridge, cartridge_size);
-        else
-            libengine_client_app_run(NULL, 0u);
-#endif
-    }
-    else
-    {
-        kernel_splash_finish();
-        terminal_write_string(WELCOME_MESSAGE);
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
-        terminal_write_string("[" KERNEL_SYSTEM_STRING "]: loading ...\n\n");
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
-        terminal_write_string(kernel_identity_configuration());
-        terminal_setcolor(vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_BLACK));
-#if defined(LPL_PLUGIN_UNAVAILABLE)
-        kernel_console_run_interactive_loop(&com1);
-#else
-        libengine_server_app_run();
-#endif
-    }
+    if (kernel_run_application())
+        kernel_turn_machine_off();
 }
 
 __attribute__((destructor)) void kernel_cleanup(void)

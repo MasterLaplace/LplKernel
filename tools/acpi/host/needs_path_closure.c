@@ -110,7 +110,8 @@ static bool needs_path_closure_is_interrupt_link(AdvancedConfigurationAndPowerIn
  *        evaluations a PCI_Config region needs as it attaches, `_ADR`, `_SEG`, `_BBN`, `_HID` and
  *        `_CID`, anywhere: the static closure cannot tell which device holds such a region; and the
  *        routing of PCI interrupts (§3.11), `\_PIC` and `_PRT` anywhere, the static closure telling no root
- *        bridge apart, and `_PRS` and `_CRS` of an interrupt link.
+ *        bridge apart, and `_PRS` and `_CRS` of an interrupt link; and what turning the machine off evaluates
+ *        (§3.12), `\_S5`, `\_TTS` and `\_PTS`.
  */
 static bool needs_path_closure_is_entry(AdvancedConfigurationAndPowerInterfaceMachineLanguageLoad_t *load,
                                         const AdvancedConfigurationAndPowerInterfaceMachineLanguageNode_t *node)
@@ -124,6 +125,8 @@ static bool needs_path_closure_is_entry(AdvancedConfigurationAndPowerInterfaceMa
         return true;
     if (memcmp(name, "_PRT", 4u) == 0 || memcmp(name, "_PIC", 4u) == 0)
         return true;
+    if (memcmp(name, "_S5_", 4u) == 0 || memcmp(name, "_TTS", 4u) == 0 || memcmp(name, "_PTS", 4u) == 0)
+        return node->parent == ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_ROOT;
     if (memcmp(name, "_CRS", 4u) == 0 || memcmp(name, "_PRS", 4u) == 0)
         return needs_path_closure_is_interrupt_link(load, node->parent);
     if (memcmp(name, "_PDC", 4u) == 0 || memcmp(name, "_UID", 4u) == 0)

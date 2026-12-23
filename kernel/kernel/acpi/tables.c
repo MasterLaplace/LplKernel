@@ -178,6 +178,7 @@ static const char *const acpi_timer_state_names[] = {
 static const char *const acpi_reference_waits_state_names[] = {"untried", "absent", "usable", "derailed"};
 #define ACPI_INPUT_OUTPUT_PORTS              0x10000u /**< Ports in the I/O space. */
 #define ACPI_POWER_MANAGEMENT_REGISTER_BYTES 2u       /**< The bytes of a PM1 status, enable or control register. */
+#define ACPI_EVENT_STATUS_CLEAR              0xFFu    /**< What clears a byte of a GPE status register. */
 
 /**
  * @name The MADT entry types this reader reads
@@ -681,6 +682,19 @@ static bool acpi_mode_system_control_interrupt_enabled(const AdvancedConfigurati
 }
 
 /**
+ * @brief Writes @p value to each of the @p count ports from @p first, one byte each.
+ *
+ * @return @p count.
+ */
+static uint32_t acpi_fill_ports(const AdvancedConfigurationAndPowerInterfaceHost_t *host, uint16_t first,
+                                uint32_t count, uint8_t value)
+{
+    for (uint32_t byte = 0u; byte < count; ++byte)
+        host->port_write(host->context, (uint16_t) (first + byte), 1u, value);
+    return count;
+}
+
+/**
  * @brief Writes every GPE enable byte 0, and clears the fixed-event enables of each PM1 enable
  *        register, writing its other bits back.
  *
@@ -692,10 +706,8 @@ static uint32_t acpi_mode_clear_event_enables(const AdvancedConfigurationAndPowe
     uint32_t written = 0u;
 
     for (uint32_t index = 0u; index < 2u; ++index)
-    {
-        for (uint32_t byte = 0u; byte < registers->general_purpose_enable_lengths[index]; ++byte, ++written)
-            host->port_write(host->context, (uint16_t) (registers->general_purpose_enable_ports[index] + byte), 1u, 0u);
-    }
+        written += acpi_fill_ports(host, registers->general_purpose_enable_ports[index],
+                                   registers->general_purpose_enable_lengths[index], 0u);
     for (uint32_t index = 0u; index < 2u; ++index)
     {
         const uint16_t port = registers->event_enable_ports[index];
@@ -1593,6 +1605,24 @@ bool advanced_configuration_and_power_interface_set_power_management_control_bit
         written = true;
     }
     return written;
+}
+
+void advanced_configuration_and_power_interface_silence_general_purpose_events(
+    const AdvancedConfigurationAndPowerInterfaceHost_t *host,
+    const AdvancedConfigurationAndPowerInterfaceFixedDescription_t *fadt)
+{
+    for (uint32_t index = 0u; index < 2u; ++index)
+    {
+        uint16_t enables = 0u;
+        uint8_t half = 0u;
+
+        if (!acpi_mode_locate_enables(&fadt->general_purpose_event_blocks[index],
+                                      fadt->general_purpose_event_block_lengths[index], &enables, &half) ||
+            acpi_mode_reaches_protected_port((uint16_t) (enables - half), half))
+            continue;
+        (void) acpi_fill_ports(host, enables, half, 0u);
+        (void) acpi_fill_ports(host, (uint16_t) (enables - half), half, ACPI_EVENT_STATUS_CLEAR);
+    }
 }
 
 void advanced_configuration_and_power_interface_enter_mode(

@@ -41,6 +41,7 @@
 #ifndef _LIBENGINE_H
 #define _LIBENGINE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -122,8 +123,10 @@ const char *libengine_identity_telemetry(void);
  * @param pack_size  Size of @p pack_bytes, 0 with NULL.
  *
  * Blocks until the World requests shutdown.
+ *
+ * @return false when the engine could not start.
  */
-extern void libengine_client_app_run(const void *pack_bytes, uint32_t pack_size);
+extern bool libengine_client_app_run(const void *pack_bytes, uint32_t pack_size);
 
 /**
  * @brief Kernel server entry point, the freestanding mirror of apps/server/main.cpp.
@@ -133,8 +136,10 @@ extern void libengine_client_app_run(const void *pack_bytes, uint32_t pack_size)
  *          engine::bootGame and engine::HostProfile. What server_app.cpp adds is the
  *          platform seam, the tick rate a server wants, and which World it hosts. Blocks
  *          until the World requests shutdown.
+ *
+ * @return false when the engine could not start.
  */
-extern void libengine_server_app_run(void);
+extern bool libengine_server_app_run(void);
 
 #ifdef __cplusplus
 }

@@ -234,6 +234,39 @@ KERNEL_TEST(a_device_with_another_eight_character_hid_is_no_processor)
 }
 
 /**
+ * @brief What turning the machine off evaluates (§3.12), `\_S5`, `\_TTS` and `\_PTS`, is an entry; a `_PTS` elsewhere
+ * is not.
+ */
+KERNEL_TEST(the_soft_off_objects_of_the_root_are_entries)
+{
+    static const uint8_t aml[] = {
+        0x14u, 0x0Au, '_',   'P',   'T',   'S',   0x01u, 0x5Bu, 0x21u, 0x0Au, 0x01u, 0x14u, 0x0Au, '_',   'T',
+        'T',   'S',   0x01u, 0x5Bu, 0x22u, 0x0Au, 0x01u, 0x14u, 0x07u, '_',   'S',   '5',   '_',   0x00u, 0xA3u,
+        0x5Bu, 0x82u, 0x0Du, 'D',   'E',   'V',   '3',   0x14u, 0x07u, '_',   'P',   'T',   'S',   0x01u, 0xCCu,
+    };
+
+    if (!closure_walk(test, aml, sizeof(aml)))
+        return;
+    kernel_test_check(test,
+                      needs_path_closure_reaches_opcode(
+                          &closure, ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_OPCODE_STALL),
+                      "\\_PTS is an entry");
+    kernel_test_check(test,
+                      needs_path_closure_reaches_opcode(
+                          &closure, ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_OPCODE_SLEEP),
+                      "\\_TTS is an entry");
+    kernel_test_check(test,
+                      needs_path_closure_reaches_opcode(
+                          &closure, ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_OPCODE_NOOP),
+                      "\\_S5 is an entry");
+    kernel_test_check(test,
+                      !needs_path_closure_reaches_opcode(
+                          &closure, ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_OPCODE_BREAK_POINT),
+                      "\\DEV3._PTS is not");
+    closure_close();
+}
+
+/**
  * @brief What a PCI_Config region evaluates as it attaches, `_ADR` here, is an entry anywhere, and so is
  *        the `_UID` of a processor, which binds it to its CPU (§3.10); a Device's `_UID` is not.
  */
