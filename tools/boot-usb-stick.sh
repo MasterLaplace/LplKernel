@@ -5,14 +5,13 @@ usage() {
     cat <<'EOT'
 Usage: tools/boot-usb-stick.sh <image>...
 
-Boots each release image under QEMU as a PC does from a USB stick it was written to, once by BIOS
-and once by UEFI, beside a SATA disk and an NVMe disk full of random bytes. An image passes when
-its engine starts, still runs 5 seconds later, holds no shell, and left both disks byte for byte as
-they were.
+Boots each release image under QEMU as a USB stick, once by BIOS and once by UEFI, beside a SATA and
+an NVMe disk. An image passes when its engine starts, still runs 5 seconds later, holds no shell and
+leaves both disks unchanged.
 
   BOOT_TIMEOUT  seconds an image has to start its engine (default: 120)
   OVMF          directory of the UEFI firmware OVMF_CODE_4M.fd and OVMF_VARS_4M.fd
-                (default: /usr/share/OVMF, where Debian's and Ubuntu's ovmf package puts them)
+                (default: /usr/share/OVMF)
 
 Exit status: 0 when every image passes by both firmwares, 1 when one does not, 2 on a usage error.
 EOT

@@ -10,8 +10,8 @@ Each script prints its usage with `--help`. This page says where each kind of to
 | `deps.sh` | the sibling checkouts against `DEPENDENCIES.lock` |
 | `unbuilt-branches.sh`, `unbuilt-branches.declared` | the sources, branches and macros no gate profile builds, and why |
 | `nvme-test-image.py` | the disk image the NVMe driver test reads |
-| `boot-usb-stick.sh` | the release images booted as USB sticks, by BIOS and by UEFI, beside disks they must not change |
-| `attach-images.sh` | the release images attached to a GitHub release, and how to try them at the top of its notes |
+| `boot-usb-stick.sh` | the release images booted as USB sticks, by BIOS and by UEFI |
+| `attach-images.sh` | the release images attached to a GitHub release |
 | `budgets/` | the counts `instructions.sh --budget` checks: the ACPI windows and the server's tick |
 | `acpi/corpus.sh` | the ACPI layer on the recorded firmware: fetch, check, ring 0 against the host, the oracles |
 | `acpi/host/` | the sources of the ACPI host harness, `test-acpi` |

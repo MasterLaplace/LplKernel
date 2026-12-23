@@ -850,7 +850,7 @@ task("iso")
             cfg = "set timeout=0\nset default=0\nmenuentry \"lpl\" {\n  multiboot /boot/lpl.kernel\n  boot\n}\n"
             modules = "normal multiboot"
         end
-        -- `normal` is named for the reason iso.sh gives: a PC that starts by UEFI needs it.
+        -- `normal`: see iso.sh.
         io.writefile(path.join(iso, "boot/grub/grub.cfg"), cfg)
         os.execv("grub-mkrescue", {"-o", path.join(os.scriptdir(), "lpl.iso"), iso,
             "--install-modules=", "--modules=" .. modules, "--fonts=", "--themes=", "--locales="})

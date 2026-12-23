@@ -10,34 +10,28 @@ This is the kernel of the Laplace project.
 
 ## Try it on a PC
 
-Each release from 0.2.0 on carries two images that start a PC from a USB stick, **at your own risk**:
-`lpl-client` draws a world to walk in; `lpl-server` shows its version, then runs the engine without a
-screen and logs to the first serial port. Both are in the
-[latest release](https://github.com/MasterLaplace/LplKernel/releases/latest).
+From 0.2.0 on, each [release](https://github.com/MasterLaplace/LplKernel/releases/latest) carries two images that
+start a PC from a USB stick, **at your own risk**: `lpl-client` draws a world to walk in, `lpl-server` runs
+the engine without a screen.
 
-1. Write the image to a USB stick, **which erases the stick**. On Windows, [Rufus](https://rufus.ie) does it:
-   choose "Write in DD Image mode" when it asks. On Linux, `lsblk` names the stick, then
-   `sudo dd if=<image> of=/dev/<stick> bs=4M conv=fsync` erases whatever disk you name.
-2. In the PC's firmware settings, turn Secure Boot off: the image is not signed. On a PC whose disk
-   BitLocker encrypts, **have its [recovery key](https://aka.ms/myrecoverykey) at hand first**: Windows can
-   ask for it [as long as Secure Boot is off](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/preboot-recovery-screen).
-3. Start the PC with the stick in, open the firmware's boot menu (often F12, F11, F9 or Esc) and choose
-   the stick. To leave, hold the power button, take the stick out and put the firmware settings back.
+1. Write the image to a stick, **which erases it**: with [Rufus](https://rufus.ie) in "DD Image mode", or
+   `sudo dd if=<image> of=/dev/<stick> bs=4M conv=fsync`, where `lsblk` names the stick.
+2. Turn Secure Boot off in the PC's firmware settings. If BitLocker encrypts its disk, **have the
+   [recovery key](https://aka.ms/myrecoverykey) at hand first**: Windows
+   [can ask for it](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/preboot-recovery-screen)
+   until Secure Boot is back on.
+3. Start the PC, open its boot menu (often F12, F11, F9 or Esc) and choose the stick. To leave, hold the power
+   button.
 
-What to expect:
+What to know:
 
-- **A PC that starts by UEFI** runs the client on one processor only, because the kernel does not find the
-  ACPI tables there yet ([#279](https://github.com/MasterLaplace/LplKernel/issues/279)). The server shows
-  nothing there: its text needs a PC that starts by BIOS, which firmwares call Legacy or CSM.
-- **The keyboard and the mouse** are read as PS/2 ones. A laptop's own often are; a USB one works only where
-  the firmware presents it as PS/2.
-- **No shell**, on purpose: the console is left out of the image, not merely locked, so there is no command to
-  type and nothing there to attack. [Talos Linux](https://docs.siderolabs.com/talos/v1.11/learn-more/philosophy)
-  makes the same choice.
-- **Your disks**: a release image is published after `tools/boot-usb-stick.sh` started it under QEMU, by BIOS
-  and by UEFI, beside a SATA and an NVMe disk that both came out unchanged.
-- **No run on a real PC has been reported yet**, so yours is worth
-  [an issue](https://github.com/MasterLaplace/LplKernel/issues/new): the machine, and a photo of the screen.
+- On a PC that starts by UEFI, the client uses one processor and the server shows nothing
+  ([#279](https://github.com/MasterLaplace/LplKernel/issues/279)).
+- The keyboard and the mouse must be PS/2, as a laptop's own often are.
+- There is no shell, on purpose, as in
+  [Talos Linux](https://docs.siderolabs.com/talos/v1.11/learn-more/philosophy).
+- It has only run under QEMU so far, where it left the disks unchanged. If you try it on a PC,
+  [tell us](https://github.com/MasterLaplace/LplKernel/issues/new) which one, with a photo of the screen.
 
 ## How it is put together
 

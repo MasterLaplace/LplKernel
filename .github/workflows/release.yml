@@ -1,7 +1,6 @@
 name: Release
 
-# One run at a time for main and for each pull request. A push that follows the one that raises the
-# version waits for its release, then finds nothing left to release.
+# A push that follows the one raising the version waits for its release.
 concurrency: release-${{ github.event.pull_request.number || github.ref_name }}
 
 on:
@@ -39,8 +38,8 @@ jobs:
           if git rev-parse --quiet --verify "refs/tags/v$VERSION"; then due=false; fi
           echo "due=$due" | tee -a "$GITHUB_OUTPUT"
 
-  # On the pull request that raises the version too: its images are in the run's artifacts, to try on a
-  # machine before the merge publishes them. Started by hand, it gives the images of any branch.
+  # Also on the pull request that raises the version, to try the images before the merge publishes them,
+  # and by hand on any branch.
   images:
     needs: check
     if: needs.check.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
@@ -64,9 +63,8 @@ jobs:
         with:
           config-header: kernel/include/kernel/config.h
           prefix: KERNEL
-      # Not tied to the step before having created the release: when only this one failed, "Re-run failed
-      # jobs" finds the release made and still attaches the images. "Re-run all jobs" does not: the tag
-      # exists by then, so `check` finds nothing due.
+      # If only this step failed, "Re-run failed jobs" attaches the images. "Re-run all jobs" does nothing:
+      # the tag exists by then.
       - name: Attach the images
         env:
           GH_TOKEN: ${{ github.token }}
