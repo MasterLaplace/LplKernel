@@ -43,12 +43,14 @@ gh release upload "$tag" "$work"/images/*.iso --clobber
 gh release view "$tag" --json body --jq .body | tr -d '\r' > "$work/notes.md"
 if ! grep -qxF "$HEADING" "$work/notes.md"; then
     readonly REPOSITORY=https://github.com/MasterLaplace/LplKernel
-    cat - "$work/notes.md" > "$work/with-images.md" <<EOT
+    cat - "$work/notes.md" <(printf '\n</details>\n') > "$work/with-images.md" <<EOT
 $HEADING
 
 **[Download lpl-client-$tag.iso]($REPOSITORY/releases/download/$tag/lpl-client-$tag.iso)**, write it to a USB stick and start a PC from it, at your own risk: [how]($REPOSITORY/blob/$tag/README.md#try-it-on-a-pc).
 
 <sub>\`lpl-server\` runs the engine without a screen. Both start through GRUB, under the GPL version 3 ([source](https://launchpad.net/ubuntu/+source/grub2)).</sub>
+
+<details><summary>What changed</summary>
 
 EOT
     gh release edit "$tag" --notes-file "$work/with-images.md"
