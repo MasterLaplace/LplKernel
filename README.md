@@ -12,7 +12,7 @@ This is the kernel of the Laplace project.
 
 Each release from 0.2.0 on carries two images that start a PC from a USB stick, **at your own risk**:
 `lpl-client` draws a world to walk in; `lpl-server` shows its version, then runs the engine without a
-screen and logs to the first serial port. They are at the bottom of the
+screen and logs to the first serial port. Both are in the
 [latest release](https://github.com/MasterLaplace/LplKernel/releases/latest).
 
 1. Write the image to a USB stick, **which erases the stick**. On Windows, [Rufus](https://rufus.ie) does it:

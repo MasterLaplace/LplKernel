@@ -6,7 +6,7 @@ usage() {
 Usage: tools/attach-images.sh <tag> <image>...
 
 Attaches the release images to the GitHub release of <tag>, each named after its file and the tag,
-and adds to its notes what they are for. Run it with gh signed in, in a checkout of the commit <tag>
+and says how to try them at the top of its notes. Run it with gh signed in, in a checkout of the commit <tag>
 names, which it checks; that the images were built from that commit is the caller's to ensure. Run
 again, it replaces the images and leaves the notes as they are.
 
@@ -44,15 +44,15 @@ gh release upload "$tag" "$work"/images/*.iso --clobber
 
 gh release view "$tag" --json body --jq .body | tr -d '\r' > "$work/notes.md"
 if ! grep -qxF "$HEADING" "$work/notes.md"; then
-    cat >> "$work/notes.md" <<EOT
-
+    readonly REPOSITORY=https://github.com/MasterLaplace/LplKernel
+    cat - "$work/notes.md" > "$work/with-images.md" <<EOT
 $HEADING
 
-The images below start a PC from a USB stick, at your own risk: \`lpl-client\` draws the world,
-\`lpl-server\` shows its version and runs the engine without a screen. [How to write one, and what to expect](https://github.com/MasterLaplace/LplKernel/blob/$tag/README.md#try-it-on-a-pc).
+**[Download lpl-client-$tag.iso]($REPOSITORY/releases/download/$tag/lpl-client-$tag.iso)**, write it to a USB stick and start a PC from it, at your own risk: [how to, and what to expect]($REPOSITORY/blob/$tag/README.md#try-it-on-a-pc).
 
-They start through GRUB, under the GPL version 3, whose source is [Ubuntu's grub2 package](https://launchpad.net/ubuntu/+source/grub2).
+<sub>\`lpl-server\`, below, runs the engine without a screen. Both start through GRUB, under the GPL version 3: [its source](https://launchpad.net/ubuntu/+source/grub2).</sub>
+
 EOT
-    gh release edit "$tag" --notes-file "$work/notes.md"
+    gh release edit "$tag" --notes-file "$work/with-images.md"
 fi
 echo "$tag carries: $(cd "$work/images" && echo *.iso)"
