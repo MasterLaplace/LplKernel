@@ -1,5 +1,9 @@
 name: Release
 
+# One run at a time for main and for each pull request. A push that follows the one that raises the
+# version waits for its release, then finds nothing left to release.
+concurrency: release-${{ github.event.pull_request.number || github.ref_name }}
+
 on:
   push:
     branches: [main]
@@ -12,28 +16,58 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      due: ${{ steps.tag.outputs.due }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: MasterLaplace/.github/actions/release@675e192de0a4169e38f9d6b9c6e99653c7c58c2f # main
+        id: release
         with:
           config-header: kernel/include/kernel/config.h
           prefix: KERNEL
+          dry-run: true
+      - name: Say whether that version is still to be released
+        id: tag
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          due=true
+          if git rev-parse --quiet --verify "refs/tags/v$VERSION"; then due=false; fi
+          echo "due=$due" | tee -a "$GITHUB_OUTPUT"
+
+  # On the pull request that raises the version too: its images are in the run's artifacts, to try on a
+  # machine before the merge publishes them. Started by hand, it gives the images of any branch.
+  images:
+    needs: check
+    if: needs.check.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/images.yml
 
   release:
-    if: github.event_name != 'pull_request'
+    needs: [check, images]
+    if: needs.check.outputs.due == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-    concurrency: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+          path: images
       - uses: MasterLaplace/.github/actions/release@675e192de0a4169e38f9d6b9c6e99653c7c58c2f # main
         with:
           config-header: kernel/include/kernel/config.h
           prefix: KERNEL
+      # Not tied to the step before having created the release: when only this one failed, running the
+      # job again finds the release made and still attaches the images.
+      - name: Attach the images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: tools/attach-images.sh "v$VERSION" images/lpl-client.iso images/lpl-server.iso
