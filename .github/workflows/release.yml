@@ -1,7 +1,10 @@
 name: Release
 
-# A push that follows the one raising the version waits for its release.
-concurrency: release-${{ github.event.pull_request.number || github.ref_name }}
+# A push that follows the one raising the version waits for its release. On a pull request nothing waits:
+# the required `check` would queue behind the images of the run before.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   push:
