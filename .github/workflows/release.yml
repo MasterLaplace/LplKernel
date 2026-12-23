@@ -38,8 +38,7 @@ jobs:
           if git rev-parse --quiet --verify "refs/tags/v$VERSION"; then due=false; fi
           echo "due=$due" | tee -a "$GITHUB_OUTPUT"
 
-  # Also on the pull request that raises the version, to try the images before the merge publishes them,
-  # and by hand on any branch.
+  # Also on the pull request that raises the version, to try them before the merge publishes them.
   images:
     needs: check
     if: needs.check.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
@@ -63,8 +62,7 @@ jobs:
         with:
           config-header: kernel/include/kernel/config.h
           prefix: KERNEL
-      # If only this step failed, "Re-run failed jobs" attaches the images. "Re-run all jobs" does nothing:
-      # the tag exists by then.
+      # If this fails, use "Re-run failed jobs": "Re-run all jobs" sees the tag and does nothing.
       - name: Attach the images
         env:
           GH_TOKEN: ${{ github.token }}

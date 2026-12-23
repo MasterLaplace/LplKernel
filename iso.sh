@@ -195,8 +195,7 @@ EOF
     GRUB_MODULES="normal multiboot"
 fi
 
-# `normal` reads grub.cfg: `multiboot` brings it along for BIOS, not for UEFI, which stopped at `grub rescue>`.
-# The image starts by each firmware whose GRUB is installed: grub-pc-bin, grub-efi-amd64-bin (with mtools).
+# Without `normal`, a PC that starts by UEFI stops at `grub rescue>`.
 grub-mkrescue -o lpl.iso iso --install-modules="" \
   --modules="$GRUB_MODULES" \
   --fonts="" --themes="" --locales=""

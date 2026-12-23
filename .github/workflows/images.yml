@@ -1,7 +1,6 @@
 name: Images
 
-# The images of the site and of the releases, built and booted in a job that only reads the repository:
-# the jobs that may write to it build nothing.
+# Only reads the repository: the jobs that may write to it build nothing.
 on:
   workflow_call:
 
@@ -17,7 +16,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Without them the images build all the same, with no engine, mind or memory, and nothing says so.
+      # Without them the images still build, with no engine, and nothing says so.
       - name: Fetch the siblings at their locked commits
         run: tools/deps.sh fetch
 
