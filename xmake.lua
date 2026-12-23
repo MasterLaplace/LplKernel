@@ -842,14 +842,15 @@ task("iso")
         os.cp(kernel, path.join(iso, "boot/lpl.kernel"))
         local cfg, modules
         if has_config("graphics") then
-            cfg = "set timeout=0\nset default=0\ninsmod all_video\ninsmod vbe\ninsmod gfxterm\n"
+            cfg = "set timeout=0\nset default=0\ninsmod all_video\ninsmod gfxterm\n"
                 .. "set gfxmode=1024x768x32,800x600x32,auto\nterminal_output gfxterm\n"
                 .. "menuentry \"lpl\" {\n  set gfxpayload=keep\n  multiboot /boot/lpl.kernel\n  boot\n}\n"
-            modules = "multiboot all_video gfxterm"
+            modules = "normal multiboot all_video gfxterm"
         else
             cfg = "set timeout=0\nset default=0\nmenuentry \"lpl\" {\n  multiboot /boot/lpl.kernel\n  boot\n}\n"
-            modules = "multiboot"
+            modules = "normal multiboot"
         end
+        -- `normal`: see iso.sh.
         io.writefile(path.join(iso, "boot/grub/grub.cfg"), cfg)
         os.execv("grub-mkrescue", {"-o", path.join(os.scriptdir(), "lpl.iso"), iso,
             "--install-modules=", "--modules=" .. modules, "--fonts=", "--themes=", "--locales="})

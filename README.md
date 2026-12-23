@@ -8,6 +8,31 @@ This is the kernel of the Laplace project.
 
 ![image](docs/image.gif)
 
+## Try it on a PC
+
+The [latest release](https://github.com/MasterLaplace/LplKernel/releases/latest) carries two images that start a
+PC from a USB stick, **at your own risk**: `lpl-client` draws a world to walk in, `lpl-server` runs the engine
+without a screen.
+
+1. Write the image to a stick, **which erases it**: with [Rufus](https://rufus.ie) in "DD Image mode", or
+   `sudo dd if=<image> of=/dev/<stick> bs=4M conv=fsync`, where `lsblk` names the stick.
+2. Turn Secure Boot off in the PC's firmware settings. If BitLocker encrypts its disk, **have the
+   [recovery key](https://aka.ms/myrecoverykey) at hand first**: Windows
+   [can ask for it](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/preboot-recovery-screen)
+   until Secure Boot is back on.
+3. Start the PC, open its boot menu (often F12, F11, F9 or Esc) and choose the stick. To leave, hold the power
+   button.
+
+What to know:
+
+- On a PC that starts by UEFI, the client uses one processor and the server shows nothing
+  ([#279](https://github.com/MasterLaplace/LplKernel/issues/279)).
+- The keyboard and the mouse must be PS/2, as a laptop's own often are.
+- There is no shell, on purpose, as in
+  [Talos Linux](https://docs.siderolabs.com/talos/v1.11/learn-more/philosophy).
+- It has only run under QEMU so far, where it left the disks unchanged. If you try it on a PC,
+  [tell us](https://github.com/MasterLaplace/LplKernel/issues/new) which one, with a photo of the screen.
+
 ## How it is put together
 
 The kernel image links five libraries, each from its own place:
@@ -30,7 +55,7 @@ and `tools/deps.sh fetch` clones exactly those commits.
 to build the kernel, you need to install the following dependencies:
 ```sh
 sudo apt update
-sudo apt install build-essential bison flex libgmp3-dev libmpc-dev libmpfr-dev texinfo grub-pc-bin grub-common xorriso
+sudo apt install build-essential bison flex libgmp3-dev libmpc-dev libmpfr-dev texinfo grub-pc-bin grub-efi-amd64-bin grub-common mtools xorriso
 
 mkdir -p ~/src
 cd ~/src
