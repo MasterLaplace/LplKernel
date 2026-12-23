@@ -85,8 +85,8 @@ static bool vmm_frame_is_declared_uncached(uint32_t frame)
 }
 
 /**
- * @brief The entry @p frame gets in a window: @p pte_flags, with the memory type the frame decides, whatever kind of
- *        window asks, so that no page has two memory types (Intel SDM vol. 3, §14.12.4), between two windows either.
+ * @brief The entry @p frame gets in a window: @p pte_flags, with the memory type the frame decides, so that no page
+ *        has two memory types (Intel SDM vol. 3, §14.12.4), between two windows either, unless the flags name one.
  *
  * @details A frame the kernel's map of physical memory holds takes that map's type. That map keeps the first MiB
  *          write-back, as Linux does, and past it only RAM (physical_memory_manager_restrict_boot_mapping): a window
@@ -94,7 +94,10 @@ static bool vmm_frame_is_declared_uncached(uint32_t frame)
  *          where Linux would alias, the window takes the map's type too. Any other frame is write-back when the boot
  *          memory map calls it memory, or reserved where the MTRRs say write-back over it, as SeaBIOS leaves its ACPI
  *          tables, and uncached otherwise: a reserved page under any other type, or one no entry holds, whether an
- *          ACPI table or a device's registers lie there.
+ *          ACPI table or a device's registers lie there. Flags that name a type themselves, with the PAT or the
+ *          write-through bit, as a write-combining window's do, keep it on every frame that map does not hold and no
+ *          range declares uncached. Those frames get a second type if a device window maps them too, which nothing
+ *          checks: the driver that combines writes to them is the only one to map them.
  */
 static PageTableEntry_t vmm_window_page_flags(uint32_t frame, PageTableEntry_t pte_flags)
 {
@@ -102,7 +105,13 @@ static PageTableEntry_t vmm_window_page_flags(uint32_t frame, PageTableEntry_t p
     const bool held = frame < KERNEL_VMM_DYNAMIC_START - KERNEL_VIRTUAL_BASE &&
                       paging_get_page_table_entry(frame + KERNEL_VIRTUAL_BASE, &direct) &&
                       ((uint32_t) direct.page_frame_base << 12u) == frame;
-    const bool uncached = !held && (vmm_frame_is_declared_uncached(frame) || !vmm_frame_is_write_back(frame));
+    const bool declared_uncached = vmm_frame_is_declared_uncached(frame);
+    const bool names_its_type = pte_flags.page_attribute_table || pte_flags.write_through;
+
+    if (names_its_type && !held && !declared_uncached)
+        return pte_flags;
+
+    const bool uncached = !held && (declared_uncached || !vmm_frame_is_write_back(frame));
 
     pte_flags.write_through = held ? direct.write_through : uncached;
     pte_flags.cache_disable = held ? direct.cache_disable : uncached;
@@ -115,8 +124,8 @@ static PageTableEntry_t vmm_window_page_flags(uint32_t frame, PageTableEntry_t p
  *
  * @param physical_base Physical address of the window's first byte.
  * @param size          Window length in bytes.
- * @param pte_flags     The flags every page of the window gets, but its memory type, which the frame decides
- *                      (vmm_window_page_flags).
+ * @param pte_flags     The flags every page of the window gets, but its memory type, which the frame decides unless
+ *                      they name one (vmm_window_page_flags).
  * @return The virtual address of @p physical_base, its offset within its page kept, or 0 when the
  *         window's last byte would lie past 4 GiB, no run is free or a page cannot be mapped; the run
  *         is then given back, and no frame freed.
@@ -148,6 +157,20 @@ static uint32_t vmm_map_window(uint32_t physical_base, uint32_t size, PageTableE
         }
     }
     return virt_start + page_offset;
+}
+
+/**
+ * @brief Maps a window as vmm_map_window does, or refuses and counts one that reaches usable RAM past the first MiB,
+ *        whose frames belong to the physical memory manager.
+ */
+static uint32_t vmm_map_device_memory(uint32_t physical_base, uint32_t size, PageTableEntry_t pte_flags)
+{
+    if (physical_memory_manager_reaches_ram(physical_base, size))
+    {
+        ++vmm_device_windows_refused;
+        return 0u;
+    }
+    return vmm_map_window(physical_base, size, pte_flags);
 }
 
 /**
@@ -303,12 +326,21 @@ uint32_t kernel_vmm_map_device_window(uint32_t physical_base, uint32_t size)
 {
     const PageTableEntry_t pte_flags = {.present = 1u, .read_write = 1u};
 
-    if (physical_memory_manager_reaches_ram(physical_base, size))
-    {
-        ++vmm_device_windows_refused;
+    return vmm_map_device_memory(physical_base, size, pte_flags);
+}
+
+uint32_t kernel_vmm_map_write_combining_window(uint64_t physical_base, uint64_t size)
+{
+    if (physical_base > UINT32_MAX || size > UINT32_MAX)
         return 0u;
-    }
-    return vmm_map_window(physical_base, size, pte_flags);
+
+    const bool combines_writes = page_attribute_table_is_available();
+    const PageTableEntry_t pte_flags = {.present = 1u,
+                                        .read_write = 1u,
+                                        .write_through = !combines_writes,
+                                        .page_attribute_table = combines_writes};
+
+    return vmm_map_device_memory((uint32_t) physical_base, (uint32_t) size, pte_flags);
 }
 
 void kernel_vmm_unmap_device_window(uint32_t window, uint32_t size) { vmm_unmap_window(window, size); }

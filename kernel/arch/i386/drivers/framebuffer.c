@@ -1,11 +1,8 @@
 #include <kernel/boot/multiboot_info.h>
-#include <kernel/cpu/page_attribute_table.h>
-#include <kernel/cpu/paging.h>
+#include <kernel/config.h>
 #include <kernel/drivers/framebuffer.h>
-#include <kernel/lib/asmutils.h>
 #include <kernel/memory/vmm.h>
 #include <stddef.h>
-#include <string.h>
 
 _Static_assert(offsetof(MultibootInfo_t, direct_color_t) == 112u,
                "the colour layout is read at offset 112, where GRUB writes it");
@@ -13,87 +10,11 @@ _Static_assert(offsetof(MultibootInfo_t, direct_color_t) == 112u,
 /** Global framebuffer state. */
 static framebuffer_info_t fb_info = {0};
 
-/**
- * @brief Static page table for the framebuffer mapping.
- *
- * 768 pages = 3 MB, enough for 1024x768x32bpp. Page tables must be 4 KB aligned.
- */
-static PageTable_t __attribute__((aligned(4096))) framebuffer_page_table;
+/** What framebuffer_init could not map, for framebuffer_report. */
+static FramebufferRefusal_t framebuffer_refusal = {0};
 
 /** Multiboot info handed over by the bootloader. */
 extern MultibootInfo_t *multiboot_info;
-
-/** Page directory owned by paging.c. */
-extern PageDirectory_t *current_page_directory;
-
-/**
- * @brief Map the framebuffer memory into kernel space
- *
- * The framebuffer is typically at a high physical address (e.g., 0xFD000000)
- * which we need to map into our virtual address space.
- *
- * Since we don't have a page frame allocator yet, we use a static page table
- * allocated in .bss that we manually insert into the page directory.
- *
- * The pages combine writes (page_attribute_table.h): a frame is written whole and never read back, and written
- * through, each store goes to the device on its own. A processor without the page attribute table writes through.
- *
- * @note The virtual range is registered with the VMM, so pinned memory and the other
- *       VMM-aware allocators cannot hand out the same pages.
- *
- * @param phys_addr Physical address of the framebuffer
- * @param size Size of the framebuffer in bytes
- * @return Virtual address of the mapped framebuffer, or NULL on failure
- */
-static uint32_t *map_framebuffer(uint32_t phys_addr, uint32_t size)
-{
-    uint32_t num_pages = (size + 0xFFF) / 0x1000;
-
-    uint32_t virt_addr = 0xE0000000;
-    uint32_t pd_index = virt_addr >> 22;
-
-    if (!current_page_directory)
-    {
-        return NULL;
-    }
-
-    for (uint32_t i = 0; i < 1024; i++)
-    {
-        framebuffer_page_table.entries[i] = (PageTableEntry_t){0};
-    }
-
-    const bool combines_writes = page_attribute_table_is_available();
-
-    for (uint32_t i = 0; i < num_pages && i < 1024; i++)
-    {
-        uint32_t page_phys = phys_addr + (i * 0x1000);
-
-        framebuffer_page_table.entries[i].present = 1;
-        framebuffer_page_table.entries[i].read_write = 1;
-        framebuffer_page_table.entries[i].user_supervisor = 0;
-        framebuffer_page_table.entries[i].write_through = !combines_writes;
-        framebuffer_page_table.entries[i].cache_disable = 0;
-        framebuffer_page_table.entries[i].page_attribute_table = combines_writes;
-        framebuffer_page_table.entries[i].page_frame_base = page_phys >> 12;
-    }
-
-    uint32_t pt_phys = (uint32_t) &framebuffer_page_table - 0xC0000000;
-
-    PageDirectoryEntry_t *pde = &current_page_directory->entries[pd_index];
-    pde->present = 1;
-    pde->read_write = 1;
-    pde->user_supervisor = 0;
-    pde->write_through = 1;
-    pde->cache_disable = 0;
-    pde->page_size = 0;
-    pde->page_table_base = pt_phys >> 12;
-
-    asmutils_invalidate_translation_lookaside_buffer();
-
-    kernel_vmm_reserve_at((void *) virt_addr, num_pages);
-
-    return (uint32_t *) virt_addr;
-}
 
 bool framebuffer_init(void)
 {
@@ -143,11 +64,14 @@ bool framebuffer_init(void)
     if (fb_info.blue_mask == 0)
         fb_info.blue_mask = 8;
 
-    uint32_t fb_size = fb_info.pitch * fb_info.height;
+    const uint64_t physical_address = multiboot_info->framebuffer_addr;
+    const uint64_t size = (uint64_t) fb_info.pitch * fb_info.height;
 
-    fb_info.buffer = map_framebuffer(fb_info.physical_addr, fb_size);
+    fb_info.buffer = (uint32_t *) (uintptr_t) kernel_vmm_map_write_combining_window(physical_address, size);
     if (fb_info.buffer == NULL)
     {
+        framebuffer_refusal =
+            (FramebufferRefusal_t){.physical_address = physical_address, .size = size, .refused = true};
         return false;
     }
 
@@ -155,9 +79,29 @@ bool framebuffer_init(void)
     return true;
 }
 
+void framebuffer_report(Serial_t *serial)
+{
+    if (fb_info.initialized)
+    {
+        serial_write_string(serial, "[" KERNEL_SYSTEM_STRING "]: framebuffer initialized successfully!\n");
+        return;
+    }
+    if (framebuffer_refusal.size != 0u)
+    {
+        serial_write_string(serial, "[" KERNEL_SYSTEM_STRING "]: framebuffer refused, it cannot be mapped: base=");
+        serial_write_hex64(serial, framebuffer_refusal.physical_address);
+        serial_write_string(serial, " size=");
+        serial_write_hex64(serial, framebuffer_refusal.size);
+        serial_write_string(serial, "\n");
+    }
+    serial_write_string(serial, "[" KERNEL_SYSTEM_STRING "]: no linear framebuffer available (text mode)\n");
+}
+
 bool framebuffer_available(void) { return fb_info.initialized; }
 
 const framebuffer_info_t *framebuffer_get_info(void) { return &fb_info; }
+
+const FramebufferRefusal_t *framebuffer_get_refusal(void) { return &framebuffer_refusal; }
 
 uint32_t framebuffer_color_to_pixel(color_t color)
 {

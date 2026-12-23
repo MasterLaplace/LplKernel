@@ -1,5 +1,6 @@
 #include <kernel/cpu/apic.h>
 #include <kernel/cpu/apic_timer.h>
+#include <kernel/cpu/page_attribute_table.h>
 #include <kernel/cpu/paging.h>
 #include <kernel/cpu/pmm.h>
 #include <kernel/memory/vmm.h>
@@ -221,4 +222,93 @@ KERNEL_TEST(a_device_window_past_4_gib_is_refused)
         kernel_vmm_unmap_device_window(past, 2u * PAGE_SIZE);
     kernel_test_check(test, last_page != 0u, "the page from 0xFFFFF000 is mapped");
     kernel_test_check(test, past == 0u, "two pages from 0xFFFFF000 are refused");
+}
+
+#define VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE                                                                        \
+    0xFE000400u /**< Below the I/O APIC, past the RAM and the PCI Express configuration space firmware lays out. */
+#define VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE (1920u * 1080u * 4u) /**< Past the 4 MiB one page table maps. */
+
+/**
+ * @brief Pages from @p window that are mapped, one after the other from @p first_frame, writable, and that combine
+ *        writes, or write through on a processor without a page attribute table.
+ */
+static uint32_t virtual_memory_manager_test_count_combining_pages(uint32_t window, uint32_t first_frame, uint32_t pages)
+{
+    const uint32_t combines = page_attribute_table_is_available() ? 1u : 0u;
+    uint32_t agree = 0u;
+
+    for (uint32_t page = 0u; page < pages; ++page)
+    {
+        PageTableEntry_t entry;
+
+        if (paging_get_page_table_entry(window + page * PAGE_SIZE, &entry) &&
+            (uint32_t) entry.page_frame_base == (first_frame >> 12u) + page && entry.read_write &&
+            entry.page_attribute_table == combines && entry.write_through == 1u - combines && !entry.cache_disable)
+            ++agree;
+    }
+    return agree;
+}
+
+/**
+ * @brief A write-combining window larger than one page table is mapped to its last page, and given back whole without
+ *        freeing a frame.
+ */
+KERNEL_TEST(a_write_combining_window_is_mapped_to_its_last_page)
+{
+    const uint32_t base = VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE;
+    const uint32_t offset = base % PAGE_SIZE;
+    const uint32_t pages = (offset + VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE + PAGE_SIZE - 1u) / PAGE_SIZE;
+    const uint32_t tables_before = paging_get_runtime_owned_page_table_count();
+    const uint32_t free_before = physical_memory_manager_get_free_page_count();
+    const uint32_t rejected_before = physical_memory_manager_debug_get_rejected_free_count();
+    const uint32_t window = kernel_vmm_map_write_combining_window(base, VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE);
+
+    if (!kernel_test_check(test, window != 0u && window % PAGE_SIZE == offset,
+                           "a window of 1920x1080 pixels is mapped, and keeps its offset in its page"))
+        return;
+    kernel_test_check(test, pages > ENTRIES_PER_TABLE, "it needs more than one page table");
+    kernel_test_check(test,
+                      virtual_memory_manager_test_count_combining_pages(window - offset, base - offset, pages) == pages,
+                      "every page of it maps the frame that follows the last, and combines writes");
+
+    kernel_vmm_unmap_device_window(window, VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_SIZE);
+    kernel_test_check(test, !paging_is_mapped(window) && !paging_is_mapped(window + (pages - 1u) * PAGE_SIZE),
+                      "given back, neither its first page nor its last stays mapped");
+    kernel_test_check(test, paging_get_runtime_owned_page_table_count() == tables_before,
+                      "its page tables go back with it");
+    kernel_test_check(test,
+                      physical_memory_manager_get_free_page_count() == free_before &&
+                          physical_memory_manager_debug_get_rejected_free_count() == rejected_before,
+                      "and no frame of it went to the physical memory manager");
+}
+
+/**
+ * @brief A write-combining window that cannot be mapped whole is refused, and nothing of it is mapped: one above
+ *        4 GiB, whose low 32 bits would name another device, one that ends past 4 GiB, one larger than the range the
+ *        manager hands out, one of no byte, and one over usable RAM.
+ */
+KERNEL_TEST(a_write_combining_window_that_cannot_be_mapped_whole_is_refused)
+{
+    const uint64_t above = 0x100000000ull + VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE;
+    const uint32_t tables_before = paging_get_runtime_owned_page_table_count();
+    const uint32_t last_page = kernel_vmm_map_write_combining_window(0xFFFFF000u, PAGE_SIZE);
+
+    kernel_test_check(test, last_page != 0u, "the last page below 4 GiB is mapped");
+    if (last_page != 0u)
+        kernel_vmm_unmap_device_window(last_page, PAGE_SIZE);
+    kernel_test_check(test, kernel_vmm_map_write_combining_window(above, PAGE_SIZE) == 0u,
+                      "a window above 4 GiB is refused, not mapped at the low 32 bits of its address");
+    kernel_test_check(test, kernel_vmm_map_write_combining_window(0xFFFFF000u, PAGE_SIZE + 1u) == 0u,
+                      "one whose last byte lies past 4 GiB is refused");
+    kernel_test_check(test, kernel_vmm_map_write_combining_window(0xFFFFF000u, 0x100000000ull + PAGE_SIZE) == 0u,
+                      "one of more than 4 GiB is refused, not mapped at the low 32 bits of its size");
+    kernel_test_check(
+        test, kernel_vmm_map_write_combining_window(0xD0000000u, (uint64_t) KERNEL_VMM_DYNAMIC_SIZE + PAGE_SIZE) == 0u,
+        "one larger than the range the manager hands out is refused");
+    kernel_test_check(test, kernel_vmm_map_write_combining_window(VIRTUAL_MEMORY_MANAGER_TEST_SCREEN_BASE, 0u) == 0u,
+                      "one of no byte is refused");
+    kernel_test_check(test, kernel_vmm_map_write_combining_window(0x00200000u, PAGE_SIZE) == 0u,
+                      "one over usable RAM is refused");
+    kernel_test_check(test, paging_get_runtime_owned_page_table_count() == tables_before,
+                      "and none of them left a page table");
 }

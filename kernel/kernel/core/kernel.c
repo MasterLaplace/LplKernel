@@ -505,10 +505,8 @@ __attribute__((constructor)) void kernel_initialize(void)
 
     write_keyboard_runtime_info(&com1);
 
-    if (framebuffer_init())
-        serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: framebuffer initialized successfully!\n");
-    else
-        serial_write_string(&com1, "[" KERNEL_SYSTEM_STRING "]: no linear framebuffer available (text mode)\n");
+    framebuffer_init();
+    framebuffer_report(&com1);
 }
 
 /**

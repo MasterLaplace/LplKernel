@@ -223,6 +223,8 @@ i686-elf-gdb kernel/lpl.kernel
 - **Tick**: `-append lpl.timer=pit` keeps the tick on the PIT, the path a failed calibration of the local timer takes
 - **Local timer**: under KVM, `-cpu host` offers TSC-deadline mode, in which a tickless sleep arms its wake-up
   (`tsc_deadline=1` in the `[LPLTLM] machine` record); `-cpu host,-tsc-deadline` keeps it counting down, as under TCG
+- **Screen size**: `LPL_SCREEN_MODE=1920x1080x32 ./iso.sh --client` packs an ISO that asks GRUB for that screen, and
+  for 1024x768 where the machine does not offer it
 - **ACPI tables**: `-append lpl.acpi.tables=print` prints the tables of the boot's ACPI directory (the root table's
   entries and the DSDT) as acpidump does; `build/acpi-host/test-acpi --firmware-log serial.log` runs the ACPI tests
   on those bytes on the build machine

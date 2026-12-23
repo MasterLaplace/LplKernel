@@ -28,6 +28,8 @@
 #ifndef KERNEL_DRIVERS_FRAMEBUFFER_H
 #define KERNEL_DRIVERS_FRAMEBUFFER_H
 
+#include <kernel/drivers/serial.h>
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -61,6 +63,15 @@ typedef struct {
 } framebuffer_info_t;
 
 /**
+ * @brief A framebuffer the bootloader handed over and the driver could not map whole
+ */
+typedef struct FramebufferRefusal {
+    uint64_t physical_address; /**< Where the bootloader says it starts */
+    uint64_t size;             /**< Its length in bytes */
+    bool refused;              /**< Whether there was one */
+} FramebufferRefusal_t;
+
+/**
  * @name Predefined colors
  * @{
  */
@@ -81,11 +92,21 @@ typedef struct {
  *
  * This function sets up the framebuffer driver using information
  * provided by the Multiboot info structure. It also maps the
- * framebuffer memory into the kernel's virtual address space.
+ * framebuffer memory into the kernel's virtual address space, whole
+ * and combining writes (kernel_vmm_map_write_combining_window), or
+ * refuses it.
  *
- * @return true on success, false on failure
+ * @return true on success, false when the bootloader hands no 32-bit direct colour framebuffer, or one that cannot be
+ *         mapped whole
  */
 bool framebuffer_init(void);
+
+/**
+ * @brief Writes what framebuffer_init found: a framebuffer, one it refused, with its address and its size, or none
+ *
+ * @param serial The port the line is written to
+ */
+void framebuffer_report(Serial_t *serial);
 
 /**
  * @brief Check if framebuffer is available
@@ -100,6 +121,13 @@ bool framebuffer_available(void);
  * @return Pointer to the framebuffer info structure
  */
 const framebuffer_info_t *framebuffer_get_info(void);
+
+/**
+ * @brief Get the framebuffer framebuffer_init refused
+ *
+ * @return Pointer to the refusal, whose refused field is false when there was none
+ */
+const FramebufferRefusal_t *framebuffer_get_refusal(void);
 
 /**
  * @brief Clear the entire screen with a color
