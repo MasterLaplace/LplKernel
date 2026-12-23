@@ -33,7 +33,7 @@ void stateServerBudget(lpl::engine::Config::Builder &builder) { builder.maxEntit
 
 } // namespace
 
-extern "C" void libengine_server_app_run(void)
+extern "C" bool libengine_server_app_run(void)
 {
     static lpl::platform::kernel::KernelLogger logger;
     lpl::core::Log::setLogger(&logger);
@@ -43,6 +43,7 @@ extern "C" void libengine_server_app_run(void)
     request.tickRate = kServerTickRate;
     request.banner = "=== LplKernel Server ===";
 
-    lpl::engine::bootGame(request, lpl::pmr::make_unique<lpl::platform::kernel::KernelPlatform>(), makeServerWorld,
-                          stateServerBudget);
+    return lpl::engine::bootGame(request, lpl::pmr::make_unique<lpl::platform::kernel::KernelPlatform>(),
+                                 makeServerWorld, stateServerBudget)
+        .initialised;
 }

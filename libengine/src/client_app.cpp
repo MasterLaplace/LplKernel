@@ -71,7 +71,7 @@ lpl::pmr::unique_ptr<lpl::engine::World> makeClientWorld(const lpl::procgen::Wor
 
 } // namespace
 
-extern "C" void libengine_client_app_run(const void *pack_bytes, lpl::core::u32 pack_size)
+extern "C" bool libengine_client_app_run(const void *pack_bytes, lpl::core::u32 pack_size)
 {
     static lpl::platform::kernel::KernelLogger logger;
     lpl::core::Log::setLogger(&logger);
@@ -84,5 +84,7 @@ extern "C" void libengine_client_app_run(const void *pack_bytes, lpl::core::u32 
     request.fallbackPackBytes = lpl::pack::kViewerPackBytes;
     request.fallbackPackSize = lpl::pack::kViewerPackSize;
 
-    lpl::engine::bootGame(request, lpl::pmr::make_unique<lpl::platform::kernel::KernelPlatform>(), makeClientWorld);
+    return lpl::engine::bootGame(request, lpl::pmr::make_unique<lpl::platform::kernel::KernelPlatform>(),
+                                 makeClientWorld)
+        .initialised;
 }

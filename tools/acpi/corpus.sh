@@ -57,8 +57,8 @@ pinned commit into build/acpi-corpus/, never committed and never put in an image
          machine not read and a decode fault
   initialize  loads each machine of a list, or each QEMU configuration, initialises its namespace with
          `test-acpi --initialize` as the boot does, a recorded machine put in ACPI mode first (step 0), and sums
-         how step 0 ended, what the initialisations ran and counted, the C-states they published, the statuses
-         their failures ended with, then the opcodes, region spaces and AccessTypes the needs path executed,
+         how step 0 ended, what the initialisations ran and counted, the C-states they published, how turning
+         the machine off ended, the statuses their failures ended with, then the opcodes, region spaces and AccessTypes the needs path executed,
          each with how many machines executed it; a machine the harness fails on fails it, and so does one
          whose run prints no outcome of step 0, whose step 0 did not run on the FADT read or found no SCI_EN
          set, whose CST_CNT step 8 skipped though step 0 switched it, or whose table-level code or
@@ -410,7 +410,7 @@ initialize_check() {
             continue
         fi
         modes+="$(grep '^aml mode ' "$output")"$'\n'
-        counts+="$(grep -E '^aml (init|idle|load|prt) |^aml run (tables|limits|pci) ' "$output")"$'\n'
+        counts+="$(grep -E '^aml (init|idle|load|prt|soft_off) |^aml run (tables|limits|pci) ' "$output")"$'\n'
         echo "ok $number $subject: $(grep '^aml init initializations=' "$output" | cut -d' ' -f3-)"
     done < <(if [[ "$1" == qemu ]]; then qemu_configurations; else reports "$1"; fi)
     rm -f "$output"
@@ -461,6 +461,10 @@ initialize_check() {
         $(grep -o '^aml mode outcome=[a-z-]*' <<<"$modes" | cut -d= -f2 | sort | uniq -c | awk '{ printf " %s=%s", $2, $1 }')
     echo "# CST_CNT, machines per outcome:" \
         $(grep -o '^aml idle control=[a-z]*' <<<"$counts" | cut -d= -f2 | sort | uniq -c | awk '{ printf " %s=%s", $2, $1 }')
+    echo "# soft off, machines per outcome:" \
+        $(grep -o '^aml soft_off outcome=[a-z-]*' <<<"$counts" | cut -d= -f2 | sort | uniq -c | awk '{ printf " %s=%s", $2, $1 }') \
+        "; that ran methods for it: $(grep -c '^aml soft_off .* operations=[1-9]' <<<"$counts");" \
+        "where one failed: $(grep -c '^aml soft_off failed ' <<<"$counts")"
     echo "# PCI_Config accesses the needs path makes past what mechanism #1 reaches: $(pci_total ecam_accesses "$counts")," \
         "on $(grep -c '^aml run pci .* ecam_accesses=[1-9]' <<<"$counts") machines"
     limits_summary "$counts"

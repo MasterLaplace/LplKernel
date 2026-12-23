@@ -33,9 +33,9 @@
     "                                    loads its definition blocks, initialises their namespace as the boot\n"       \
     "                                    does, and prints how the switch ended, what the initialisation ran and\n"     \
     "                                    counted, each status a failure ended with, and the first object that\n"       \
-    "                                    failed; the SSDTs the dump's PmRef triples place wait for Load, and\n"        \
-    "                                    <presets>, a path and a 0x-prefixed hexadecimal integer per line, #\n"        \
-    "                                    for a comment,\n"                                                             \
+    "                                    failed, then turns the machine off; the SSDTs the dump's PmRef\n"             \
+    "                                    triples place wait for Load, and <presets>, a path and a\n"                   \
+    "                                    0x-prefixed hexadecimal integer per line, # for a comment,\n"                 \
     "                                    gives NVS objects their values\n"                                             \
     "       test-acpi --loaded <dump> <presets> <directory>  the same, then prints the namespace and writes\n"         \
     "                                    each table it holds, Load's included, as a raw file of <directory>\n"         \
@@ -1190,6 +1190,33 @@ static void harness_print_initialization(AdvancedConfigurationAndPowerInterfaceM
 }
 
 /**
+ * @brief Turns off the machine @p directory describes (§3.12), and prints how it ended, how many operations the
+ * firmware's methods ran, and each status a failure ended with.
+ */
+static void harness_print_soft_off(AdvancedConfigurationAndPowerInterfaceMachineLanguageLoad_t *load,
+                                   const AdvancedConfigurationAndPowerInterfaceDirectory_t *directory)
+{
+    static AdvancedConfigurationAndPowerInterfaceMachineLanguageEvaluation_t before;
+    uint32_t operations = 0u;
+
+    before = load->evaluation;
+    const uint8_t outcome =
+        (uint8_t) advanced_configuration_and_power_interface_soft_off(load, &directory->fixed_description);
+
+    for (uint32_t opcode = 1u; opcode < ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_OPCODE_COUNT;
+         ++opcode)
+        operations += load->evaluation.executed[opcode] - before.executed[opcode];
+    printf("aml soft_off outcome=%s operations=%u\n",
+           advanced_configuration_and_power_interface_soft_off_outcome_name(outcome), operations);
+    for (uint32_t status = 1u; status < ADVANCED_CONFIGURATION_AND_POWER_INTERFACE_MACHINE_LANGUAGE_STATUS_COUNT;
+         ++status)
+        if (load->evaluation.statuses[status] != before.statuses[status])
+            printf("aml soft_off failed %s=%u\n",
+                   advanced_configuration_and_power_interface_machine_language_status_name(status),
+                   load->evaluation.statuses[status] - before.statuses[status]);
+}
+
+/**
  * @brief Builds every data object @p load still keeps in its tables (O20), as a name resolution reaching it would, and
  *        prints `aml kept`: what the load counted before (the objects kept, the faults the check found and the
  *        signature of their nodes, the faults reads found before), then what the builds found (the objects read, those
@@ -1244,6 +1271,8 @@ static void harness_print_load(AdvancedConfigurationAndPowerInterfaceMachineLang
            load->decode_errors, load->duplicates);
     if (view == HARNESS_VIEW_INITIALIZATION)
         harness_print_initialization(load, directory);
+    if (view == HARNESS_VIEW_INITIALIZATION && directory != NULL)
+        harness_print_soft_off(load, directory);
     harness_print_runs(load);
     if (view == HARNESS_VIEW_CLOSURE)
         harness_print_closure(load);

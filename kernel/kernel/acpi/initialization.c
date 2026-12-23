@@ -1101,3 +1101,9 @@ const InitializationRouting_t *advanced_configuration_and_power_interface_interr
 {
     return &initialization_boot_routing;
 }
+
+AdvancedConfigurationAndPowerInterfaceSoftOffOutcome_t advanced_configuration_and_power_interface_turn_machine_off(void)
+{
+    return advanced_configuration_and_power_interface_soft_off(
+        &initialization_boot_load, &advanced_configuration_and_power_interface_directory()->fixed_description);
+}
