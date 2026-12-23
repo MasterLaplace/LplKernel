@@ -165,7 +165,6 @@ set default=0
 
 # Graphics mode configuration
 insmod all_video
-insmod vbe
 insmod gfxterm
 
 # Set graphics mode BEFORE menu appears
@@ -181,7 +180,7 @@ ${CARTRIDGE_ENTRY}
     boot
 }
 EOF
-    GRUB_MODULES="multiboot all_video gfxterm"
+    GRUB_MODULES="normal multiboot all_video gfxterm"
 else
     cat > iso/boot/grub/grub.cfg << EOF
 set timeout=0
@@ -193,9 +192,13 @@ ${CARTRIDGE_ENTRY}
     boot
 }
 EOF
-    GRUB_MODULES="multiboot"
+    GRUB_MODULES="normal multiboot"
 fi
 
+# `normal` reads grub.cfg. The image holds no module file, so GRUB starts with these modules alone: for BIOS
+# `multiboot` brings `normal` with it, for UEFI it does not, and a PC that starts by UEFI stopped at `grub rescue>`.
+# grub-mkrescue makes the image start by each firmware GRUB is installed for: grub-pc-bin for BIOS,
+# grub-efi-amd64-bin and mtools for UEFI.
 grub-mkrescue -o lpl.iso iso --install-modules="" \
   --modules="$GRUB_MODULES" \
   --fonts="" --themes="" --locales=""
